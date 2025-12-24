@@ -1,8 +1,8 @@
 import relationalStore from '@ohos.data.relationalStore';
 import common from '@ohos.app.ability.common';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS'; // 用于生成 UUID
-import { BaseRecord } from '../model/Schema';
+import { util } from '@kit.ArkTS';
+import { BaseRecord, DiaryModel, BillModel, TodoModel } from '../model/Schema';
 
 const STORE_CONFIG: relationalStore.StoreConfig = {
   name: 'timeflow.db',
@@ -17,10 +17,6 @@ export class DBManager {
       DBManager.store = await relationalStore.getRdbStore(context, STORE_CONFIG);
       console.info('[DBManager] RdbStore initialized');
 
-      // 建表逻辑 (同上，省略重复部分，保持原样即可)
-      // ... (CREATE TABLE 语句) ...
-
-      // 这里为了演示完整性，把建表语句再写一遍，确保你复制过去能跑
       const sqlDiary = `CREATE TABLE IF NOT EXISTS local_diary (
         id TEXT PRIMARY KEY,
         user_id TEXT,
@@ -60,66 +56,65 @@ export class DBManager {
         await DBManager.store.executeSql(sqlDiary);
         await DBManager.store.executeSql(sqlBill);
         await DBManager.store.executeSql(sqlTodo);
+
+        await DBManager.checkAndSeedData();
       }
     } catch (err) {
-      console.error(`[DBManager] Init failed: ${(err as BusinessError).message}`);
+      const error = err as BusinessError;
+      console.error(`[DBManager] Init failed: ${error.message}`);
     }
   }
 
   // ================= 增 / 改 (Upsert) =================
 
-  /**
-   * 插入或更新记录
-   * @param tableName 表名 ('local_diary', 'local_bill'...)
-   * @param record 数据对象
-   */
   static async insertOrUpdate(tableName: string, record: BaseRecord): Promise<boolean> {
     if (!DBManager.store) return false;
 
-    // 1. 准备 ValuesBucket
-    const valueBucket: relationalStore.ValuesBucket = {
-      'id': record.id,
-      'user_id': record.user_id,
-      'create_time': record.create_time,
-      'update_time': record.update_time,
-      'is_dirty': record.is_dirty,
-      'is_deleted': record.is_deleted
-    };
-
-    // 自动补充 UUID (如果没传)
     if (!record.id) {
       record.id = util.generateRandomUUID(true);
-      valueBucket['id'] = record.id;
     }
 
-    // 强制标记为脏数据 (需要同步)
-    valueBucket['is_dirty'] = 1;
-    valueBucket['update_time'] = Date.now();
+    record.update_time = Date.now();
+    record.is_dirty = 1;
+
+    // 🛠️ 严格模式修正：解决 BaseRecord 无法转换为 Record 的问题
+    // 方法：先序列化再反序列化，生成一个纯粹的 Object，这样就可以安全地断言为 Record 类型了
+    // 这是一个 ArkTS 开发中处理 Interface -> Map 转换的常用技巧
+    const jsonStr = JSON.stringify(record);
+    const recordMap = JSON.parse(jsonStr) as Record<string, Object>;
+
+    // 1. 创建空 bucket
+    const valueBucket: relationalStore.ValuesBucket = {};
+    const keys = Object.keys(recordMap);
+
+    // 2. 遍历属性并赋值
+    for (const key of keys) {
+      const val = recordMap[key];
+      // 数据库不支持 undefined，必须过滤
+      if (val !== undefined && val !== null) {
+        // 显式断言为 ValueType，这是 RdbStore 要求的类型
+        valueBucket[key] = val as relationalStore.ValueType;
+      }
+    }
 
     try {
-      // 尝试插入，如果主键冲突则替换 (Replace) - 这就是 Upsert
-      // 注意：RdbStore 没有直接的 upsert，通常用 insert (冲突策略 REPLACE)
       await DBManager.store.insert(tableName, valueBucket, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       return true;
     } catch (err) {
-      console.error(`[DBManager] Upsert failed: ${(err as BusinessError).message}`);
+      const error = err as BusinessError;
+      console.error(`[DBManager] Upsert failed: ${error.message}`);
       return false;
     }
   }
 
   // ================= 删 (Logical Delete) =================
 
-  /**
-   * 逻辑删除
-   * @param tableName 表名
-   * @param id 主键
-   */
   static async deleteLogical(tableName: string, id: string): Promise<boolean> {
     if (!DBManager.store) return false;
 
     const valueBucket: relationalStore.ValuesBucket = {
       'is_deleted': 1,
-      'is_dirty': 1, // 删除操作也需要同步给云端
+      'is_dirty': 1,
       'update_time': Date.now()
     };
 
@@ -130,7 +125,8 @@ export class DBManager {
       await DBManager.store.update(valueBucket, predicates);
       return true;
     } catch (err) {
-      console.error(`[DBManager] Delete failed: ${(err as BusinessError).message}`);
+      const error = err as BusinessError;
+      console.error(`[DBManager] Delete failed: ${error.message}`);
       return false;
     }
   }
@@ -141,8 +137,8 @@ export class DBManager {
     if (!DBManager.store) return [];
 
     let predicates = new relationalStore.RdbPredicates(tableName);
-    predicates.equalTo('is_deleted', 0); // 只查未删除的
-    predicates.orderByDesc('create_time'); // 按时间倒序
+    predicates.equalTo('is_deleted', 0);
+    predicates.orderByDesc('create_time');
 
     try {
       let resultSet = await DBManager.store.query(predicates);
@@ -153,48 +149,128 @@ export class DBManager {
       resultSet.close();
       return result;
     } catch (err) {
-      console.error(`[DBManager] Query failed: ${(err as BusinessError).message}`);
+      const error = err as BusinessError;
+      console.error(`[DBManager] Query failed: ${error.message}`);
       return [];
     }
   }
 
-  /**
-   * 获取需同步的脏数据
-   */
-  static async queryDirty<T>(tableName: string): Promise<T[]> {
-    if (!DBManager.store) return [];
-    let predicates = new relationalStore.RdbPredicates(tableName);
-    predicates.equalTo('is_dirty', 1);
-    let resultSet = await DBManager.store.query(predicates);
-    // ... 转换逻辑同上 ...
-    let result: T[] = [];
-    while (resultSet.goToNextRow()) {
-      result.push(DBManager.parseRow(resultSet) as T);
-    }
-    resultSet.close();
-    return result;
-  }
-
   // ================= 内部工具 =================
 
-  private static parseRow(resultSet: relationalStore.ResultSet): Record<string, Object | null> {
-    let row: Record<string, Object | null> = {};
+  private static parseRow(resultSet: relationalStore.ResultSet): Record<string, relationalStore.ValueType> {
+    let row: Record<string, relationalStore.ValueType> = {};
     const columnNames = resultSet.columnNames;
 
-    columnNames.forEach(col => {
+    for (const col of columnNames) {
       let index = resultSet.getColumnIndex(col);
 
-      // 根据字段类型智能解析
-      // ⚠️ 注意：SQLite 返回的没有 boolean，只有 0/1，前端展示时可能需要转换
       if (['amount'].includes(col)) {
         row[col] = resultSet.getDouble(index);
       } else if (['create_time', 'update_time', 'is_dirty', 'is_deleted', 'is_completed', 'deadline'].includes(col)) {
         row[col] = resultSet.getLong(index);
       } else {
-        // 默认为 String
         row[col] = resultSet.getString(index);
       }
-    });
+    }
     return row;
+  }
+
+  // ================= 种子数据 (Seed) =================
+
+  private static async checkAndSeedData() {
+    if (!DBManager.store) return;
+
+    let predicates = new relationalStore.RdbPredicates('local_diary');
+    let resultSet = await DBManager.store.query(predicates);
+    if (resultSet.rowCount > 0) {
+      resultSet.close();
+      return;
+    }
+    resultSet.close();
+
+    console.info('[DBManager] Seeding sample data...');
+    const now = Date.now();
+
+    const diary1: DiaryModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      content: '今天路过珞珈山，樱花虽然还没开，但风里已经有了春天的味道。🌸 期待下个月的樱花节！',
+      mood: 'happy',
+      weather: 'sunny',
+      create_time: now,
+      update_time: now,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+    const diary2: DiaryModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      content: '今天天气不错，去图书馆看了会书，感觉收获颇丰。',
+      mood: 'peaceful',
+      weather: 'sunny',
+      create_time: now - 86400000,
+      update_time: now - 86400000,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+
+    const diary3: DiaryModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      content: '晚上和室友一起煮火锅，聊得很开心，感觉生活很美好。',
+      mood: 'happy',
+      weather: 'cloudy',
+      create_time: now - 172800000,
+      update_time: now - 172800000,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+
+    const diary4: DiaryModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      content: '今天下雨了，宅在宿舍看电影，难得放松一下。',
+      mood: 'relaxed',
+      weather: 'rainy',
+      create_time: now - 259200000,
+      update_time: now - 259200000,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+
+
+    const bill1: BillModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      amount: 28.5,
+      type: '餐饮',
+      remark: '梅园食堂麻辣烫',
+      create_time: now - 3600000,
+      update_time: now - 3600000,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+
+    const todo1: TodoModel = {
+      id: util.generateRandomUUID(true),
+      user_id: 'guest',
+      content: '完成软件工程大作业 PRD 文档',
+      is_completed: 0,
+      deadline: now + 86400000 * 3,
+      create_time: now - 7200000,
+      update_time: now - 7200000,
+      is_dirty: 1,
+      is_deleted: 0
+    };
+
+    // 使用 insertOrUpdate 替代直接的 store.insert，复用上面的转换逻辑
+    await DBManager.insertOrUpdate('local_diary', diary1);
+    await DBManager.insertOrUpdate('local_diary', diary2);
+    await DBManager.insertOrUpdate('local_diary', diary3);
+    await DBManager.insertOrUpdate('local_diary', diary4);
+    await DBManager.insertOrUpdate('local_bill', bill1);
+    await DBManager.insertOrUpdate('local_todo', todo1);
+
+    console.info('[DBManager] Seed data inserted!');
   }
 }
