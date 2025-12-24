@@ -180,97 +180,171 @@ export class DBManager {
   private static async checkAndSeedData() {
     if (!DBManager.store) return;
 
-    let predicates = new relationalStore.RdbPredicates('local_diary');
-    let resultSet = await DBManager.store.query(predicates);
-    if (resultSet.rowCount > 0) {
-      resultSet.close();
-      return;
-    }
+    // 1) 检查 local_diary 是否已有数据（有就不再 seed）
+    const predicates = new relationalStore.RdbPredicates('local_diary');
+    const resultSet = await DBManager.store.query(predicates);
+    const hasData = resultSet.rowCount > 0;
     resultSet.close();
+    if (hasData) return;
 
     console.info('[DBManager] Seeding sample data...');
     const now = Date.now();
 
-    const diary1: DiaryModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      content: '今天路过珞珈山，樱花虽然还没开，但风里已经有了春天的味道。🌸 期待下个月的樱花节！',
-      mood: 'happy',
-      weather: 'sunny',
-      create_time: now,
-      update_time: now,
-      is_dirty: 1,
-      is_deleted: 0
-    };
-    const diary2: DiaryModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      content: '今天天气不错，去图书馆看了会书，感觉收获颇丰。',
-      mood: 'peaceful',
-      weather: 'sunny',
-      create_time: now - 86400000,
-      update_time: now - 86400000,
-      is_dirty: 1,
-      is_deleted: 0
-    };
+    // 2) 生成约 12 条数据：日记 7 + 账单 3 + 待办 2
+    //    时间线覆盖最近 3~4 天（含少量“未来截止时间”的 todo）
+    const diaries: DiaryModel[] = [
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '清晨走过珞珈山，风很轻，脑子也很清醒。今天想把事情一件件做完😊',
+        mood: 'calm',
+        weather: 'sunny',
+        create_time: now - 86400000 * 4 + 3600000 * 8, // 4天前 8:00
+        update_time: now - 86400000 * 4 + 3600000 * 8,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '下午突然有点丧，计划被打乱了😢 但还是把最重要的任务推进了一点点。',
+        mood: 'sad',
+        weather: 'cloudy',
+        create_time: now - 86400000 * 3 + 3600000 * 15, // 3天前 15:00
+        update_time: now - 86400000 * 3 + 3600000 * 15,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '晚上和室友一起煮火锅，聊得很开心，感觉生活很美好😊',
+        mood: 'happy',
+        weather: 'cloudy',
+        create_time: now - 86400000 * 3 + 3600000 * 20, // 3天前 20:00
+        update_time: now - 86400000 * 3 + 3600000 * 20,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '今天下雨了，宅在宿舍看电影，整个人都慢下来了🌿',
+        mood: 'calm',
+        weather: 'rainy',
+        create_time: now - 86400000 * 2 + 3600000 * 11, // 2天前 11:00
+        update_time: now - 86400000 * 2 + 3600000 * 11,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '写代码写到一半突然报错，差点气炸😡 冷静下来后发现是个小拼写问题……',
+        mood: 'angry',
+        weather: 'rainy',
+        create_time: now - 86400000 * 2 + 3600000 * 22, // 2天前 22:00
+        update_time: now - 86400000 * 2 + 3600000 * 22,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '今天天气不错，去图书馆看了会书，感觉收获颇丰🌿',
+        mood: 'calm',
+        weather: 'sunny',
+        create_time: now - 86400000 + 3600000 * 10, // 1天前 10:00
+        update_time: now - 86400000 + 3600000 * 10,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '今天路过珞珈山，樱花虽然还没开，但风里已经有了春天的味道🌸 期待樱花季！',
+        mood: 'happy',
+        weather: 'sunny',
+        create_time: now - 3600000 * 2, // 今天 2小时前
+        update_time: now - 3600000 * 2,
+        is_dirty: 1,
+        is_deleted: 0
+      }
+    ];
 
-    const diary3: DiaryModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      content: '晚上和室友一起煮火锅，聊得很开心，感觉生活很美好。',
-      mood: 'happy',
-      weather: 'cloudy',
-      create_time: now - 172800000,
-      update_time: now - 172800000,
-      is_dirty: 1,
-      is_deleted: 0
-    };
+    const bills: BillModel[] = [
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        amount: 28.5,
+        type: '餐饮',
+        remark: '梅园食堂麻辣烫',
+        create_time: now - 3600000, // 1小时前
+        update_time: now - 3600000,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        amount: 12.0,
+        type: '交通',
+        remark: '地铁出行',
+        create_time: now - 86400000 * 2 + 3600000 * 18, // 2天前傍晚
+        update_time: now - 86400000 * 2 + 3600000 * 18,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        amount: 9.9,
+        type: '购物',
+        remark: '自习用文具',
+        create_time: now - 86400000 * 3 + 3600000 * 12, // 3天前中午
+        update_time: now - 86400000 * 3 + 3600000 * 12,
+        is_dirty: 1,
+        is_deleted: 0
+      }
+    ];
 
-    const diary4: DiaryModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      content: '今天下雨了，宅在宿舍看电影，难得放松一下。',
-      mood: 'relaxed',
-      weather: 'rainy',
-      create_time: now - 259200000,
-      update_time: now - 259200000,
-      is_dirty: 1,
-      is_deleted: 0
-    };
+    const todos: TodoModel[] = [
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '完成软件工程大作业 PRD 文档',
+        is_completed: 0,
+        deadline: now + 86400000 * 3, // 3天后
+        create_time: now - 7200000, // 2小时前
+        update_time: now - 7200000,
+        is_dirty: 1,
+        is_deleted: 0
+      },
+      {
+        id: util.generateRandomUUID(true),
+        user_id: 'guest',
+        content: '整理本周学习笔记并提交实验报告',
+        is_completed: 0,
+        deadline: now + 86400000 * 2 + 3600000 * 6, // 2天后+6小时
+        create_time: now - 86400000 + 3600000 * 19, // 1天前晚上
+        update_time: now - 86400000 + 3600000 * 19,
+        is_dirty: 1,
+        is_deleted: 0
+      }
+    ];
 
-
-    const bill1: BillModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      amount: 28.5,
-      type: '餐饮',
-      remark: '梅园食堂麻辣烫',
-      create_time: now - 3600000,
-      update_time: now - 3600000,
-      is_dirty: 1,
-      is_deleted: 0
-    };
-
-    const todo1: TodoModel = {
-      id: util.generateRandomUUID(true),
-      user_id: 'guest',
-      content: '完成软件工程大作业 PRD 文档',
-      is_completed: 0,
-      deadline: now + 86400000 * 3,
-      create_time: now - 7200000,
-      update_time: now - 7200000,
-      is_dirty: 1,
-      is_deleted: 0
-    };
-
-    // 使用 insertOrUpdate 替代直接的 store.insert，复用上面的转换逻辑
-    await DBManager.insertOrUpdate('local_diary', diary1);
-    await DBManager.insertOrUpdate('local_diary', diary2);
-    await DBManager.insertOrUpdate('local_diary', diary3);
-    await DBManager.insertOrUpdate('local_diary', diary4);
-    await DBManager.insertOrUpdate('local_bill', bill1);
-    await DBManager.insertOrUpdate('local_todo', todo1);
+    // 3) 写入（复用 insertOrUpdate 的转换逻辑）
+    for (const d of diaries) {
+      await DBManager.insertOrUpdate('local_diary', d);
+    }
+    for (const b of bills) {
+      await DBManager.insertOrUpdate('local_bill', b);
+    }
+    for (const t of todos) {
+      await DBManager.insertOrUpdate('local_todo', t);
+    }
 
     console.info('[DBManager] Seed data inserted!');
   }
+
 }

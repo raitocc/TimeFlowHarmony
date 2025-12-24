@@ -73,7 +73,7 @@ export class UserStore {
    * 检查是否首次打开 App
    */
   static async isFirstOpen(): Promise<boolean> {
-    return true;
+    // return true;
     try {
       const pref = await UserStore.getPref();
       // 默认为 true
