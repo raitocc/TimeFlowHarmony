@@ -1,6 +1,8 @@
 import relationalStore from '@ohos.data.relationalStore';
 import common from '@ohos.app.ability.common';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS'; // 用于生成 UUID
+import { BaseRecord } from '../model/Schema';
 
 const STORE_CONFIG: relationalStore.StoreConfig = {
   name: 'timeflow.db',
@@ -10,15 +12,15 @@ const STORE_CONFIG: relationalStore.StoreConfig = {
 export class DBManager {
   private static store: relationalStore.RdbStore | null = null;
 
-  /**
-   * 初始化数据库 (建表)
-   */
   static async init(context: common.UIAbilityContext): Promise<void> {
     try {
       DBManager.store = await relationalStore.getRdbStore(context, STORE_CONFIG);
       console.info('[DBManager] RdbStore initialized');
 
-      // 建表 SQL
+      // 建表逻辑 (同上，省略重复部分，保持原样即可)
+      // ... (CREATE TABLE 语句) ...
+
+      // 这里为了演示完整性，把建表语句再写一遍，确保你复制过去能跑
       const sqlDiary = `CREATE TABLE IF NOT EXISTS local_diary (
         id TEXT PRIMARY KEY,
         user_id TEXT,
@@ -31,7 +33,6 @@ export class DBManager {
         is_dirty INTEGER DEFAULT 1,
         is_deleted INTEGER DEFAULT 0
       )`;
-
       const sqlBill = `CREATE TABLE IF NOT EXISTS local_bill (
         id TEXT PRIMARY KEY,
         user_id TEXT,
@@ -43,7 +44,6 @@ export class DBManager {
         is_dirty INTEGER DEFAULT 1,
         is_deleted INTEGER DEFAULT 0
       )`;
-
       const sqlTodo = `CREATE TABLE IF NOT EXISTS local_todo (
         id TEXT PRIMARY KEY,
         user_id TEXT,
@@ -60,34 +60,95 @@ export class DBManager {
         await DBManager.store.executeSql(sqlDiary);
         await DBManager.store.executeSql(sqlBill);
         await DBManager.store.executeSql(sqlTodo);
-        console.info('[DBManager] Tables created');
       }
     } catch (err) {
       console.error(`[DBManager] Init failed: ${(err as BusinessError).message}`);
     }
   }
 
+  // ================= 增 / 改 (Upsert) =================
+
   /**
-   * 通用查询方法
-   * @param tableName 表名
-   * @returns 结果数组
+   * 插入或更新记录
+   * @param tableName 表名 ('local_diary', 'local_bill'...)
+   * @param record 数据对象
    */
+  static async insertOrUpdate(tableName: string, record: BaseRecord): Promise<boolean> {
+    if (!DBManager.store) return false;
+
+    // 1. 准备 ValuesBucket
+    const valueBucket: relationalStore.ValuesBucket = {
+      'id': record.id,
+      'user_id': record.user_id,
+      'create_time': record.create_time,
+      'update_time': record.update_time,
+      'is_dirty': record.is_dirty,
+      'is_deleted': record.is_deleted
+    };
+
+    // 自动补充 UUID (如果没传)
+    if (!record.id) {
+      record.id = util.generateRandomUUID(true);
+      valueBucket['id'] = record.id;
+    }
+
+    // 强制标记为脏数据 (需要同步)
+    valueBucket['is_dirty'] = 1;
+    valueBucket['update_time'] = Date.now();
+
+    try {
+      // 尝试插入，如果主键冲突则替换 (Replace) - 这就是 Upsert
+      // 注意：RdbStore 没有直接的 upsert，通常用 insert (冲突策略 REPLACE)
+      await DBManager.store.insert(tableName, valueBucket, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      return true;
+    } catch (err) {
+      console.error(`[DBManager] Upsert failed: ${(err as BusinessError).message}`);
+      return false;
+    }
+  }
+
+  // ================= 删 (Logical Delete) =================
+
+  /**
+   * 逻辑删除
+   * @param tableName 表名
+   * @param id 主键
+   */
+  static async deleteLogical(tableName: string, id: string): Promise<boolean> {
+    if (!DBManager.store) return false;
+
+    const valueBucket: relationalStore.ValuesBucket = {
+      'is_deleted': 1,
+      'is_dirty': 1, // 删除操作也需要同步给云端
+      'update_time': Date.now()
+    };
+
+    let predicates = new relationalStore.RdbPredicates(tableName);
+    predicates.equalTo('id', id);
+
+    try {
+      await DBManager.store.update(valueBucket, predicates);
+      return true;
+    } catch (err) {
+      console.error(`[DBManager] Delete failed: ${(err as BusinessError).message}`);
+      return false;
+    }
+  }
+
+  // ================= 查 (Query) =================
+
   static async queryAll<T>(tableName: string): Promise<T[]> {
     if (!DBManager.store) return [];
 
-    // 谓词：查询未删除的数据，按时间倒序
     let predicates = new relationalStore.RdbPredicates(tableName);
-    predicates.equalTo('is_deleted', 0);
-    predicates.orderByDesc('create_time');
+    predicates.equalTo('is_deleted', 0); // 只查未删除的
+    predicates.orderByDesc('create_time'); // 按时间倒序
 
     try {
       let resultSet = await DBManager.store.query(predicates);
       let result: T[] = [];
-
-      // 遍历结果集
       while (resultSet.goToNextRow()) {
-        const row = DBManager.parseRow(resultSet);
-        result.push(row as T);
+        result.push(DBManager.parseRow(resultSet) as T);
       }
       resultSet.close();
       return result;
@@ -98,25 +159,39 @@ export class DBManager {
   }
 
   /**
-   * 解析单行数据 (简易版映射，具体需根据字段类型调整)
+   * 获取需同步的脏数据
    */
+  static async queryDirty<T>(tableName: string): Promise<T[]> {
+    if (!DBManager.store) return [];
+    let predicates = new relationalStore.RdbPredicates(tableName);
+    predicates.equalTo('is_dirty', 1);
+    let resultSet = await DBManager.store.query(predicates);
+    // ... 转换逻辑同上 ...
+    let result: T[] = [];
+    while (resultSet.goToNextRow()) {
+      result.push(DBManager.parseRow(resultSet) as T);
+    }
+    resultSet.close();
+    return result;
+  }
+
+  // ================= 内部工具 =================
+
   private static parseRow(resultSet: relationalStore.ResultSet): Record<string, Object | null> {
     let row: Record<string, Object | null> = {};
     const columnNames = resultSet.columnNames;
 
     columnNames.forEach(col => {
-      // 根据列名或尝试获取类型，这里简化处理，假设大概知道类型
-      // 在实际项目中，可以使用 getColumnIndex 然后 getString/getDouble/getLong
-      // 为了通用性，这里简单演示 string 和 number 的获取
-      // 注意：ArkTS 中 resultSet.getString() 需要索引
       let index = resultSet.getColumnIndex(col);
-      // 简单判断逻辑：id, content, mood, type 是 string，其他是 number
-      // 严谨做法是根据 Schema 定义来取
+
+      // 根据字段类型智能解析
+      // ⚠️ 注意：SQLite 返回的没有 boolean，只有 0/1，前端展示时可能需要转换
       if (['amount'].includes(col)) {
         row[col] = resultSet.getDouble(index);
       } else if (['create_time', 'update_time', 'is_dirty', 'is_deleted', 'is_completed', 'deadline'].includes(col)) {
         row[col] = resultSet.getLong(index);
       } else {
+        // 默认为 String
         row[col] = resultSet.getString(index);
       }
     });
