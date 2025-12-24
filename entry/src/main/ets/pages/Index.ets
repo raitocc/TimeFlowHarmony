@@ -1,276 +1,335 @@
 import { DBManager } from '../common/utils/DBManager';
 import { DiaryModel, BillModel, TodoModel, RecordType, BaseRecord } from '../common/model/Schema';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { HomeHeader, BottomControls } from '../view/HomeWidgets';
+import { DiaryCard, BillCard, TodoCard, CardProps } from '../view/RecordCards';
 
-const COLOR_BILL_BG = '#E8F5E9';
-
-// 显式扩展接口，包含 _type
-interface FlowItemWithType extends BaseRecord {
+// 扩展类型定义
+interface FlowItemWithType extends CardProps {
   _type: string;
-  // 可选属性
-  title?: string;
-  content?: string;
-  mood?: string;
-  weather?: string;
-  images?: string;
-  amount?: number;
-  type?: string;
-  remark?: string;
-  is_completed?: number;
-  deadline?: number;
+}
+
+// 分组结构
+interface DayGroup {
+  dateStr: string; // YYYY-MM-DD
+  displayDate: string; // "今天"
+  leftItems: FlowItemWithType[]; // 偶数项
+  rightItems: FlowItemWithType[]; // 奇数项
 }
 
 @Entry
 @Component
 struct Index {
   @StorageLink('token') currentToken: string = '';
-  @State flowData: FlowItemWithType[] = [];
+  // 原始全量数据 (缓存)
+  @State allData: FlowItemWithType[] = [];
+  // UI 渲染用的分组数据
+  @State groupedData: DayGroup[] = [];
+  @State currentFilter: string = 'all';
   @State isLoading: boolean = true;
 
   async onPageShow() {
     await this.loadData();
   }
 
+  // 加载数据
   async loadData() {
     this.isLoading = true;
     try {
-      const diaries = await DBManager.queryAll<DiaryModel>('local_diary');
-      const bills = await DBManager.queryAll<BillModel>('local_bill');
-      const todos = await DBManager.queryAll<TodoModel>('local_todo');
+      const p1 = DBManager.queryAll<DiaryModel>('local_diary');
+      const p2 = DBManager.queryAll<BillModel>('local_bill');
+      const p3 = DBManager.queryAll<TodoModel>('local_todo');
 
-      // 🛠️ 严格模式修正：禁止使用 ...spread，改为手动赋值
-      // 虽然繁琐，但是符合 arkts-no-spread 和 arkts-no-untyped-obj-literals 规则
+      const GeneratedDestructArray_1 = await Promise.all([p1, p2, p3]);
+      const diaries = GeneratedDestructArray_1[0];
+      const bills = GeneratedDestructArray_1[1];
+      const todos = GeneratedDestructArray_1[2];
 
-      const list1: FlowItemWithType[] = diaries.map((d): FlowItemWithType => {
-        return {
-          _type: RecordType.DIARY,
-          id: d.id,
-          user_id: d.user_id,
-          create_time: d.create_time,
-          update_time: d.update_time,
-          is_dirty: d.is_dirty,
-          is_deleted: d.is_deleted,
-          content: d.content,
-          mood: d.mood,
-          weather: d.weather,
-          images: d.images
-        };
-      });
+      // 转换并打标签
+      const list1 = diaries.map((d): FlowItemWithType => ({
+        _type: RecordType.DIARY,
+        id: d.id,
+        user_id: d.user_id,
+        create_time: d.create_time,
+        update_time: d.update_time,
+        is_dirty: d.is_dirty,
+        is_deleted: d.is_deleted,
+        content: d.content,
+        mood: d.mood,
+        weather: d.weather,
+        images: d.images
+      } as FlowItemWithType));
 
-      const list2: FlowItemWithType[] = bills.map((b): FlowItemWithType => {
-        return {
-          _type: RecordType.BILL,
-          id: b.id,
-          user_id: b.user_id,
-          create_time: b.create_time,
-          update_time: b.update_time,
-          is_dirty: b.is_dirty,
-          is_deleted: b.is_deleted,
-          amount: b.amount,
-          type: b.type,
-          remark: b.remark
-        };
-      });
+      const list2 = bills.map((b): FlowItemWithType => ({
+        _type: RecordType.BILL,
+        id: b.id,
+        user_id: b.user_id,
+        create_time: b.create_time,
+        update_time: b.update_time,
+        is_dirty: b.is_dirty,
+        is_deleted: b.is_deleted,
+        amount: b.amount,
+        type: b.type,
+        remark: b.remark
+      } as FlowItemWithType));
 
-      const list3: FlowItemWithType[] = todos.map((t): FlowItemWithType => {
-        return {
-          _type: RecordType.TODO,
-          id: t.id,
-          user_id: t.user_id,
-          create_time: t.create_time,
-          update_time: t.update_time,
-          is_dirty: t.is_dirty,
-          is_deleted: t.is_deleted,
-          content: t.content,
-          is_completed: t.is_completed,
-          deadline: t.deadline
-        };
-      });
+      const list3 = todos.map((t): FlowItemWithType => ({
+        _type: RecordType.TODO,
+        id: t.id,
+        user_id: t.user_id,
+        create_time: t.create_time,
+        update_time: t.update_time,
+        is_dirty: t.is_dirty,
+        is_deleted: t.is_deleted,
+        content: t.content,
+        is_completed: t.is_completed,
+        deadline: t.deadline
+      } as FlowItemWithType));
 
-      const allData = [...list1, ...list2, ...list3].sort((a, b) => b.create_time - a.create_time);
+      // 合并 & 排序
+      const merged = [...list1, ...list2, ...list3].sort((a, b) => b.create_time - a.create_time);
+      this.allData = merged;
 
-      this.flowData = allData;
+      // 初始分组
+      this.applyFilterAndGroup();
+
     } catch (err) {
-      const error = err as BusinessError;
-      console.error('Load data failed:', error.message);
+      console.error('Load failed:', (err as BusinessError).message);
     } finally {
       this.isLoading = false;
     }
   }
 
-  // === 🎨 子组件：日记卡片 ===
-  @Builder DiaryCard(item: FlowItemWithType) {
-    Column() {
-      Row() {
-        Text(this.getMoodEmoji(item.mood || '')).fontSize(20)
-        Blank()
-        Text(this.getWeatherIcon(item.weather)).fontSize(16).fontColor(Color.Gray)
-      }.width('100%').margin({ bottom: 8 })
-
-      Text(item.content || '')
-        .fontSize(15)
-        .fontColor('#333333')
-        .maxLines(4)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .lineHeight(22)
-
-      Text(this.formatTime(item.create_time))
-        .fontSize(12)
-        .fontColor('#999999')
-        .margin({ top: 12 })
-        .width('100%')
-        .textAlign(TextAlign.End)
+  // 筛选并分组
+  applyFilterAndGroup() {
+    let filtered = this.allData;
+    if (this.currentFilter !== 'all') {
+      filtered = this.allData.filter(item => item._type === this.currentFilter);
     }
-    .padding(16)
-    .backgroundColor(Color.White)
-    .borderRadius(16)
-    .shadow({ radius: 8, color: '#1A000000', offsetY: 4 })
-    .width('100%')
+    this.groupData(filtered);
   }
 
-  // === 💰 子组件：账单卡片 ===
-  @Builder BillCard(item: FlowItemWithType) {
-    Column() {
-      Row() {
-        Stack() {
-          Circle({ width: 32, height: 32 }).fill(COLOR_BILL_BG)
-          Text((item.type || '其').substring(0, 1)).fontSize(14).fontColor('#2E7D32')
-        }
+  // 分组核心逻辑
+  groupData(list: FlowItemWithType[]) {
+    const map = new Map<string, FlowItemWithType[]>();
 
-        Blank()
-        Text(`-¥${(item.amount || 0).toFixed(1)}`)
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#333333')
-      }.width('100%').alignItems(VerticalAlign.Center)
-
-      if (item.remark) {
-        Text(item.remark)
-          .fontSize(14)
-          .fontColor('#666666')
-          .margin({ top: 10 })
+    list.forEach(item => {
+      const d = new Date(item.create_time);
+      const key = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate()
+        .toString()
+        .padStart(2, '0')}`;
+      if (!map.has(key)) {
+        map.set(key, []);
       }
+      map.get(key)?.push(item);
+    });
 
-      Text(this.formatTime(item.create_time))
-        .fontSize(11)
-        .fontColor('#AAAAAA')
-        .margin({ top: 8 })
-        .width('100%')
-        .textAlign(TextAlign.End)
-    }
-    .padding(12)
-    .backgroundColor(Color.White)
-    .borderRadius(16)
-    .shadow({ radius: 8, color: '#1A000000', offsetY: 4 })
-    .width('100%')
-  }
+    const groups: DayGroup[] = [];
+    const sortedKeys = Array.from(map.keys()).sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
 
-  // === ✅ 子组件：待办卡片 ===
-  @Builder TodoCard(item: FlowItemWithType) {
-    Row() {
-      Checkbox({ name: 'completed', group: 'todo' })
-        .select(item.is_completed === 1)
-        .selectedColor('#2196F3')
-        .width(20)
-        .height(20)
-        .margin({ right: 10 })
-        .onChange((val) => {
-          // TODO: 更新状态
-        })
-
-      Column() {
-        Text(item.content || '')
-          .fontSize(15)
-          .decoration({ type: item.is_completed ? TextDecorationType.LineThrough : TextDecorationType.None, color: Color.Gray })
-          .fontColor(item.is_completed ? Color.Gray : '#333333')
-
-        if (item.deadline) {
-          Text(`截止: ${this.formatDate(item.deadline)}`)
-            .fontSize(11)
-            .fontColor('#FF9800')
-            .margin({ top: 4 })
+    sortedKeys.forEach(key => {
+      const items = map.get(key) || [];
+      const left: FlowItemWithType[] = [];
+      const right: FlowItemWithType[] = [];
+      items.forEach((item, index) => {
+        if (index % 2 === 0) {
+          left.push(item);
+        } else {
+          right.push(item);
         }
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      });
+
+      groups.push({
+        dateStr: key,
+        displayDate: this.formatDisplayDate(key),
+        leftItems: left,
+        rightItems: right
+      });
+    });
+
+    this.groupedData = groups;
+  }
+
+  formatDisplayDate(dateStr: string): string {
+    const target = new Date(dateStr);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+    const diff = today.getTime() - targetDay.getTime();
+
+    if (diff === 0) {
+      return '今天';
     }
-    .padding(14)
-    .backgroundColor(Color.White)
-    .borderRadius(16)
-    .shadow({ radius: 8, color: '#1A000000', offsetY: 4 })
+    if (diff === 86400000) {
+      return '昨天';
+    }
+    return dateStr;
+  }
+
+  // 渲染单个卡片
+  @Builder
+  RenderCard(item: FlowItemWithType) {
+    if (item._type === RecordType.DIARY) {
+      DiaryCard({ item: item })
+    } else if (item._type === RecordType.BILL) {
+      BillCard({ item: item })
+    } else if (item._type === RecordType.TODO) {
+      TodoCard({ item: item })
+    }
+  }
+
+  // 🔥 组 Header (时间线节点)
+  @Builder
+  GroupHeader(group: DayGroup) {
+    Row() {
+      // 1. 点 (Stack 叠加描边)
+      Stack() {
+        // 遮罩，防止背景线穿过圆点
+        Circle({ width: 14, height: 14 }).fill('#F8F9FC')
+        // 核心圆点
+        Circle({ width: 10, height: 10 })
+          .fill(Color.White)
+          .stroke('#818CF8') // Indigo-400
+          .strokeWidth(3)
+      }
+      .width(14).height(14)
+
+      // 2. 日期胶囊
+      Text(group.displayDate)
+        .fontSize(11)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#9CA3AF') // Gray-400
+        .backgroundColor('rgba(255,255,255,0.6)')
+        .backdropBlur(10)
+        .padding({
+          left: 8,
+          right: 8,
+          top: 2,
+          bottom: 2
+        })
+        .borderRadius(10)
+        .shadow({ radius: 2, color: '#0D000000', offsetY: 1 })
+        .margin({ left: 10 }) // 离点有点距离
+    }
     .width('100%')
-  }
-
-  // === 工具函数 ===
-  getMoodEmoji(mood: string): string {
-    const map: Record<string, string> = { 'happy': '😊', 'sad': '😢', 'calm': '🌿', 'angry': '😡' };
-    return map[mood] || '😐';
-  }
-
-  getWeatherIcon(weather?: string): string {
-    if (!weather) return '';
-    const map: Record<string, string> = { 'sunny': '☀️', 'rainy': '🌧️', 'cloudy': '☁️' };
-    return map[weather] || '';
-  }
-
-  formatTime(timestamp: number): string {
-    const date = new Date(timestamp);
-    return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-  }
-
-  formatDate(timestamp: number): string {
-    const date = new Date(timestamp);
-    return `${date.getMonth() + 1}/${date.getDate()}`;
+    .height(44) // Header 高度
+    .alignItems(VerticalAlign.Center)
+    // 🎯 关键对齐：确保点在背景线正中间
+    // 背景线在 margin-left: 27px，宽 2px，中心点在 28px
+    // 这里的点宽 14px，中心点是 7px
+    // 所以需要的 padding-left = 28px - 7px = 21px
+    .padding({ left: 21 })
+    .backgroundColor('#F8F9FC') // 背景色不透明，遮挡吸顶时下方的内容
   }
 
   build() {
-    Column() {
-      // 1. 顶部栏
-      Row() {
-        Text('TimeFlow')
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#333333')
+    Stack({ alignContent: Alignment.Bottom }) {
+      // 0. 页面背景
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#F8F9FC')
 
-        Blank()
-
-        Stack() {
-          if (this.currentToken) {
-            Text('☁️').fontSize(24)
-          } else {
-            Text('👤').fontSize(24)
-              .onClick(() => {
-                this.getUIContext().getRouter().pushUrl({ url: 'pages/LoginPage' })
-              })
+      // 1. 主内容区
+      Column() {
+        // 顶部 Header
+        HomeHeader({
+          currentToken: this.currentToken,
+          currentFilter: $currentFilter, // 传入 Link
+          // 修复：显式传递回调
+          onFilterClick: (filter: string) => {
+            this.currentFilter = filter;
+            this.applyFilterAndGroup(); // 点击立刻重组数据
+          },
+          onSyncClick: () => {
+            this.getUIContext().getPromptAction().showToast({ message: '开始同步...' })
           }
-        }
-      }
-      .width('100%')
-      .padding({ left: 20, right: 20, top: 10, bottom: 10 })
-      .backgroundColor('#F5F7FA')
+        })
 
-      // 2. 瀑布流内容区
-      WaterFlow() {
-        ForEach(this.flowData, (item: FlowItemWithType) => {
-          FlowItem() {
-            if (item._type === RecordType.DIARY) {
-              this.DiaryCard(item)
-            } else if (item._type === RecordType.BILL) {
-              this.BillCard(item)
-            } else if (item._type === RecordType.TODO) {
-              this.TodoCard(item)
+        // 列表区域 (Stack 用来放背景线)
+        Stack({ alignContent: Alignment.TopStart }) {
+
+          // 🔥 贯穿时间背景线
+          Column()
+            .width(2)
+            .height('100%')
+            .linearGradient({
+              angle: 180,
+              colors: [['#E5E7EB', 0.0], ['#E5E7EB', 0.8], ['transparent', 1.0]] // Gray-200 to Transparent
+            })
+            .margin({ left: 27 }) // React: left-[27px]
+            .zIndex(0)
+
+          // 核心列表
+          List() {
+            ForEach(this.groupedData, (group: DayGroup) => {
+              // 吸顶 Header
+              ListItemGroup({ header: this.GroupHeader(group) }) {
+                ListItem() {
+                  // 双栏布局容器
+                  // 修复 Row 报错：.alignItems 移到后面
+                  Row() {
+                    // 左栏 (偶数)
+                    Column() {
+                      ForEach(group.leftItems, (item: FlowItemWithType) => {
+                        this.RenderCard(item)
+                      }, (item: FlowItemWithType) => item.id)
+                    }
+                    .layoutWeight(1)
+                    .padding({ right: 4 })
+
+                    // 右栏 (奇数)
+                    Column() {
+                      ForEach(group.rightItems, (item: FlowItemWithType) => {
+                        this.RenderCard(item)
+                      }, (item: FlowItemWithType) => item.id)
+                    }
+                    .layoutWeight(1)
+                    .padding({ left: 4 })
+                  }
+                  .alignItems(VerticalAlign.Top)
+                  .width('100%')
+                  // 留出左边距给时间线
+                  // React: pl-6 (24px) + margin for line ~20px = ~44px
+                  .padding({ left: 50, right: 16, bottom: 20 })
+                }
+              }
+            }, (group: DayGroup) => {
+              // 将 currentFilter 加入 Key 中，强制触发 UI 刷新
+              return group.dateStr + '_' + this.currentFilter;
+            })
+
+            // 底部结束语
+            ListItem() {
+              Column() {
+                Text('End of Timeline')
+                  .fontSize(10)
+                  .fontColor('#D1D5DB')
+                  .textCase(TextCase.UpperCase)
+                  .letterSpacing(2)
+              }.width('100%').height(100).justifyContent(FlexAlign.Center)
             }
           }
           .width('100%')
-        }, (item: FlowItemWithType) => item.id)
+          .height('100%')
+          .scrollBar(BarState.Off)
+          .sticky(StickyStyle.Header) // 吸顶
+          .zIndex(1)
+        }
+        .layoutWeight(1)
       }
-      .columnsTemplate("1fr 1fr")
-      .columnsGap(10)
-      .rowsGap(10)
-      .padding(10)
-      .layoutWeight(1)
-      .backgroundColor('#F5F7FA')
+      .width('100%')
+      .height('100%')
+
+      // 2. 底部按钮
+      BottomControls({
+        onCalendarClick: () => {
+          this.getUIContext().getPromptAction().showToast({ message: '日历' })
+        },
+        onAddClick: () => {
+          this.getUIContext().getPromptAction().showToast({ message: '新增' })
+        }
+      })
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor('#F5F7FA')
   }
 }
