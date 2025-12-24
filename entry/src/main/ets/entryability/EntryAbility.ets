@@ -2,6 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { UserStore } from '../common/utils/UserStore';
+import { DBManager } from '../common/utils/DBManager';
 
 const DOMAIN = 0x0000;
 
@@ -12,7 +13,14 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
+
+    // 1. 初始化本地存储 (Preferences)
     UserStore.init(this.context);
+
+    // 2. 初始化数据库 (SQLite)
+    // 异步操作，但不需要 await 阻塞启动，在后台建表
+    DBManager.init(this.context);
+
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
