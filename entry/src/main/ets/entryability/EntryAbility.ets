@@ -2,6 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { UserStore } from '../common/utils/UserStore';
+import { HttpUtil } from '../common/utils/HttpUtil';
 
 const DOMAIN = 0x0000;
 
@@ -12,7 +13,6 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
-    UserStore.init(this.context);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -29,6 +29,13 @@ export default class EntryAbility extends UIAbility {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
         return;
       }
+      // 获取 UIContext 并注入 HttpUtil
+      // 只有在 windowStage 创建后，才能拿到 UI 相关的 Context
+      let window = windowStage.getMainWindowSync();
+      let uiContext = window.getUIContext();
+      // 初始化工具类
+      HttpUtil.init(uiContext);
+      UserStore.init(this.context);
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
     });
   }

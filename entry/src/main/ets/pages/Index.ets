@@ -1,3 +1,5 @@
+import { LoginData } from '../common/model/ResponseModel';
+import { HttpUtil } from '../common/utils/HttpUtil';
 import { UserStore } from '../common/utils/UserStore';
 
 @Entry
@@ -20,10 +22,21 @@ struct Index {
       }
 
       // 2. 模拟登录按钮
-      Button("模拟登录 (写入Token)")
-        .onClick(() => {
-          // 假装从后端拿到了 "abcdefg"
-          UserStore.setToken("abcdefg_fake_token_123");
+      Button("🚀 测试严谨模式登录")
+        .onClick(async () => {
+          try {
+            // 不再是 any，编辑器会自动提示 .token, .nickname 等字段
+            let result = await HttpUtil.post<LoginData>("/user/login", {
+              "email": "string",
+              "password": "string"
+            });
+
+            console.info("登录成功，昵称:", result.nickname); // 有提示了！
+            UserStore.setToken(result.token);
+
+          } catch (error) {
+            console.error("登录失败", JSON.stringify(error));
+          }
         })
 
       // 3. 模拟退出按钮
