@@ -80,7 +80,7 @@ function formatDateTime(timestamp: number): string {
   .margin({ bottom: 8 })
 }
 
-// 1. ✅ 待办卡片 (优化布局)
+// 1. ✅ 待办卡片 (布局优化：边框移至顶部)
 @Component
 export struct TodoCard {
   @Prop item: CardProps;
@@ -110,9 +110,9 @@ export struct TodoCard {
           // 2. DDL 截止时间 (单独一行，不挤)
           if (this.item.deadline) {
             Row({ space: 4 }) {
-              // if (!this.item.is_completed) {
-              //   Text('⏰').fontSize(10)
-              // }
+              if (!this.item.is_completed) {
+                Text('⏰').fontSize(10)
+              }
               Text(`${formatDateTime(this.item.deadline)}`)
                 .fontSize(10)
                 .fontColor(!this.item.is_completed ? '#F87171' : '#D1D5DB') // 未完成显示红色
@@ -149,9 +149,10 @@ export struct TodoCard {
       .justifyContent(FlexAlign.Center)
     }
     .cardStyle()
+    // ✨✨✨ 核心修改：边框从左边移到上面 ✨✨✨
     .border({
-      width: { left: 3 },
-      color: { left: this.item.is_completed ? COLOR_GRAY_300 : COLOR_GREEN_400 }
+      width: { top: 3 },
+      color: { top: this.item.is_completed ? COLOR_GRAY_300 : COLOR_GREEN_400 }
     })
   }
 }
@@ -176,7 +177,7 @@ export struct BillCard {
       .width('100%')
       .margin({ bottom: 8 })
 
-      Text(`¥${Math.abs(this.item.amount || 0).toFixed(2)}`)
+      Text(`¥${Math.abs(this.item.amount || 0).toFixed(1)}`)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor('#1F2937')

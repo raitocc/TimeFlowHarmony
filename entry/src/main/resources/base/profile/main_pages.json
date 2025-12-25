@@ -9,6 +9,7 @@
     "pages/detail/DiaryDetailPage",
     "pages/detail/BillDetailPage",
     "pages/detail/TodoDetailPage",
-    "pages/CalendarPage"
+    "pages/CalendarPage",
+    "pages/UserPage"
   ]
 }

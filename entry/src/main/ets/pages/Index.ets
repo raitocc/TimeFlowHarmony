@@ -181,12 +181,6 @@ struct Index {
           onFilterClick: (filter: string) => {
             this.currentFilter = filter;
             this.applyFilterAndGroup();
-          },
-          onSyncClick: async () => {
-            const success = await SyncService.syncFull(this.getUIContext());
-            if (success) {
-              await this.loadData();
-            }
           }
         })
 

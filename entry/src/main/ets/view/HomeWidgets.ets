@@ -1,5 +1,4 @@
 import { RecordType } from '../common/model/Schema';
-import { SyncService } from '../common/utils/SyncService';
 import { UserStore } from '../common/utils/UserStore';
 
 // === 顶部栏 ===
@@ -9,38 +8,16 @@ export struct HomeHeader {
   @Link currentFilter: string;
 
   onFilterClick: (filter: string) => void = () => {};
-  onSyncClick: () => Promise<void> = async () => {};
-
-  async handleLogout() {
-    await UserStore.setToken('');
-  }
 
   async handleUserClick() {
     const uiContext = this.getUIContext();
 
     if (!this.currentToken) {
+      // 未登录 -> 去登录页
       uiContext.getRouter().pushUrl({ url: 'pages/LoginPage' });
     } else {
-      ActionSheet.show({
-        title: '数据同步与账户',
-        message: '请选择操作',
-        autoCancel: true,
-        alignment: DialogAlignment.Bottom,
-        sheets: [
-          {
-            title: '☁️ 立即同步数据',
-            action: async () => {
-              await this.onSyncClick();
-            }
-          },
-          {
-            title: '🚪 退出登录',
-            action: () => {
-              this.handleLogout();
-            }
-          }
-        ]
-      })
+      // 已登录 -> 去个人中心 (UserPage)
+      uiContext.getRouter().pushUrl({ url: 'pages/UserPage' });
     }
   }
 
@@ -55,11 +32,13 @@ export struct HomeHeader {
 
         Blank()
 
-        // 用户头像/同步按钮
+        // 用户头像按钮
         Button({ type: ButtonType.Circle }) {
           if (this.currentToken) {
-            Text('☁️').fontSize(18)
+            // 已登录显示紫色云朵/头像
+            Text('😊').fontSize(18) // 这里可以用图片代替
           } else {
+            // 未登录显示灰色人像
             Text('👤').fontSize(18).fontColor('#9E9E9E')
           }
         }
@@ -121,7 +100,7 @@ export struct BottomControls {
 
   build() {
     Row() {
-      // 📅 左侧：日历入口 (白色毛玻璃)
+      // 📅 左侧：日历入口
       Button() {
         Text('📅').fontSize(24)
       }
@@ -136,19 +115,19 @@ export struct BottomControls {
 
       Blank()
 
-      // ➕ 右侧：新增按钮 (白色毛玻璃 + 紫色图标)
-      // 修改为白色，保持视觉平衡
+      // ➕ 右侧：新增按钮
       Button() {
         Text('➕')
-          .fontSize(24) // 图标稍微大一点
-          .fontColor('#673AB7') // 紫色图标
+          .fontSize(32) // 图标稍微大一点
+          .fontWeight(FontWeight.Lighter)
+          .fontColor('#673AB7')
       }
       .type(ButtonType.Circle)
       .width(56)
       .height(56)
-      .backgroundColor('rgba(255, 255, 255, 0.95)') // 纯白高透
+      .backgroundColor('rgba(255, 255, 255, 0.95)')
       .backdropBlur(20)
-      .shadow({ radius: 12, color: 'rgba(103, 58, 183, 0.15)', offsetY: 4 }) // 淡淡的紫色阴影
+      .shadow({ radius: 12, color: 'rgba(103, 58, 183, 0.15)', offsetY: 4 })
       .border({ width: 1, color: 'rgba(255, 255, 255, 0.8)' })
       .onClick(this.onAddClick)
     }

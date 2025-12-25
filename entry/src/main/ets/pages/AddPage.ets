@@ -130,6 +130,7 @@ struct AddPage {
             .listDirection(Axis.Horizontal)
             .scrollBar(BarState.Off)
             .layoutWeight(1)
+            .padding({left:10})
           }
           .width('100%')
 
