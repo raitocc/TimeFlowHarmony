@@ -5,6 +5,9 @@
     "pages/SplashPage",
     "pages/LoginPage",
     "pages/RegisterPage",
-    "pages/AddPage"
+    "pages/AddPage",
+    "pages/detail/DiaryDetailPage",
+    "pages/detail/BillDetailPage",
+    "pages/detail/TodoDetailPage"
   ]
 }
