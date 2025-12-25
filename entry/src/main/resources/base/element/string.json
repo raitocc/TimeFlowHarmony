@@ -10,7 +10,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "TimeFlow"
     },
     {
       "name": "EntryFormAbility_desc",
@@ -18,7 +18,7 @@
     },
     {
       "name": "EntryFormAbility_label",
-      "value": "form_label"
+      "value": "TimeFlow"
     },
     {
       "name": "WidgetCard_desc",
@@ -26,7 +26,7 @@
     },
     {
       "name": "WidgetCard_display_name",
-      "value": "TimeFlow"
+      "value": "TimeFlow 今日概览"
     }
   ]
 }

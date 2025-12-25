@@ -12,6 +12,7 @@ import { TimelineView } from '../view/TimelineView';
 import { DayGroup, FlowItemWithType } from '../common/model/Models';
 // ✅ 引入 WidgetHelper
 import { WidgetHelper } from '../common/utils/WidgetHelper';
+import { notificationManager } from '@kit.NotificationKit';
 
 @Entry
 @Component
@@ -32,6 +33,24 @@ struct Index {
     // 2. 🔥 核心：检查是否有来自卡片的跳转指令
     // 每次显示页面时都检查一下，如果有指令就跳转
     this.checkWidgetNavigation();
+
+    setTimeout(() => {
+      this.requestNotificationPermission();
+    }, 500);
+  }
+
+  // ✨ 申请权限逻辑
+  async requestNotificationPermission() {
+    try {
+      const isEnabled = await notificationManager.isNotificationEnabled();
+      if (!isEnabled) {
+        // 只有未开启时才弹窗
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        await notificationManager.requestEnableNotification(context);
+      }
+    } catch (err) {
+      console.error(`[Index] Request notification failed: ${(err as BusinessError).message}`);
+    }
   }
 
   // 🚀 处理卡片跳转

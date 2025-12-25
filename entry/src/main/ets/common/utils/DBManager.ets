@@ -349,5 +349,5 @@ export class DBManager {
 function buildWelcomeContent(): string {
   return `
 欢迎来到流年笔记！✨
-点击底部➕记录生活点滴`;
+点击➕记录生活点滴`;
 }

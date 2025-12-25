@@ -41,8 +41,9 @@ export default class EntryAbility extends UIAbility {
     // if (BuildProfile.DEBUG) {
     //   DebugDB.initialize(this.context);
     // }
-
-    this.requestNotificationPermission();
+    // setTimeout(() => {
+    //   this.requestNotificationPermission();
+    // }, 5000);
 
 
     windowStage.loadContent('pages/SplashPage', (err) => {
@@ -74,21 +75,7 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
   }
 
-  // ✨ 申请通知权限的辅助方法
-  async requestNotificationPermission() {
-    try {
-      const isEnabled = await notificationManager.isNotificationEnabled();
-      if (!isEnabled) {
-        console.info('[EntryAbility] Notification disabled, requesting permission...');
-        // 弹窗请求用户授权
-        await notificationManager.requestEnableNotification(this.context);
-      } else {
-        console.info('[EntryAbility] Notification already enabled.');
-      }
-    } catch (err) {
-      console.error(`[EntryAbility] Request notification failed: ${err.message}`);
-    }
-  }
+
 
   // 🚀 处理卡片跳转参数的逻辑
   handleWidgetRoute(want: Want) {
