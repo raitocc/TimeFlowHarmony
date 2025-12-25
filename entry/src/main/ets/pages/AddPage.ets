@@ -100,12 +100,34 @@ struct AddPage {
 
   @State todoContent: string = '';
 
-  // 🔥 核心：接收路由参数，自动切换 Tab (保留 Widget 逻辑)
+  // 🔥 核心逻辑 1：冷启动/路由跳转进入时接收参数
   aboutToAppear() {
     const params = router.getParams() as Record<string, number>;
     // 如果有 initialTab 参数 (比如从卡片跳过来)，就切换到对应 Tab
     if (params && params['initialTab'] !== undefined) {
       this.currentTab = params['initialTab'];
+    }
+  }
+
+  // 🔥 核心逻辑 2：热启动/页面显示时检查全局指令
+  onPageShow() {
+    this.checkWidgetJump();
+  }
+
+  checkWidgetJump() {
+    // 检查 AppStorage 里有没有 Widget 传来的指令
+    const targetPage = AppStorage.get<string>('widgetJumpTo');
+    const targetTab = AppStorage.get<number>('widgetJumpTab');
+
+    // 如果指令是跳到 AddPage，并且我就在 AddPage，那直接切 Tab 就行
+    if (targetPage === 'pages/AddPage' && targetTab !== undefined) {
+      console.info(`[AddPage] Detecting widget jump request (Hot Start) -> Tab ${targetTab}`);
+
+      // 1. 直接切换 Tab，无需跳转
+      this.currentTab = targetTab;
+
+      // 2. 消费掉这个指令 (置空)，防止下次返回 Index 时 Index 又跳一次
+      AppStorage.setOrCreate('widgetJumpTo', '');
     }
   }
 
@@ -339,7 +361,7 @@ struct AddPage {
   // === 3. 待办表单 (恢复卡片式样式) ===
   @Builder TodoForm() {
     Column({ space: 16 }) {
-      // ✨ 新增：创建时间选择器
+      // ✨ 新增：创建时间选择器 (此功能回归)
       Column() {
         DateTimePicker({ title: '创建时间', date: $todoTime })
       }

@@ -68,7 +68,9 @@ export class DBManager {
   // ================= 增 / 改 (Upsert) - 用户本地操作 =================
 
   static async insertOrUpdate(tableName: string, record: BaseRecord): Promise<boolean> {
-    if (!DBManager.store) return false;
+    if (!DBManager.store) {
+      return false;
+    }
 
     if (!record.id) {
       record.id = util.generateRandomUUID(true);
@@ -103,8 +105,11 @@ export class DBManager {
 
   // ================= 🔥 新增：通用更新方法 (Update) =================
   // 专门用于部分字段更新 (如 tod0 打钩)，Index.ets 中调用
-  static async update(valueBucket: relationalStore.ValuesBucket, predicates: relationalStore.RdbPredicates): Promise<number> {
-    if (!DBManager.store) return 0;
+  static async update(valueBucket: relationalStore.ValuesBucket,
+    predicates: relationalStore.RdbPredicates): Promise<number> {
+    if (!DBManager.store) {
+      return 0;
+    }
 
     try {
       const rows = await DBManager.store.update(valueBucket, predicates);
@@ -119,8 +124,12 @@ export class DBManager {
   // ================= 🔥 新增：同步专用保存 (Insert Synced Data) =================
   // 核心区别：完全信任 record 里的 update_time 和 is_dirty，不强制覆盖
   static async insertSyncedData(tableName: string, record: BaseRecord): Promise<boolean> {
-    if (!DBManager.store) return false;
-    if (!record.id) return false; // 同步数据必须有 ID
+    if (!DBManager.store) {
+      return false;
+    }
+    if (!record.id) {
+      return false;
+    } // 同步数据必须有 ID
 
     // 1. 拷贝数据 (防止修改原对象引用)
     const jsonStr = JSON.stringify(record);
@@ -154,7 +163,9 @@ export class DBManager {
   // ================= 删 (Logical Delete) =================
 
   static async deleteLogical(tableName: string, id: string): Promise<boolean> {
-    if (!DBManager.store) return false;
+    if (!DBManager.store) {
+      return false;
+    }
 
     const valueBucket: relationalStore.ValuesBucket = {
       'is_deleted': 1,
@@ -178,7 +189,9 @@ export class DBManager {
   // ================= 查 (Query) =================
 
   static async queryAll<T>(tableName: string): Promise<T[]> {
-    if (!DBManager.store) return [];
+    if (!DBManager.store) {
+      return [];
+    }
 
     let predicates = new relationalStore.RdbPredicates(tableName);
     predicates.equalTo('is_deleted', 0);
@@ -202,7 +215,9 @@ export class DBManager {
 
   // ==== 根据 ID 查询单条记录 (用于详情页刷新) ====
   static async queryById<T>(tableName: string, id: string): Promise<T | null> {
-    if (!DBManager.store) return null;
+    if (!DBManager.store) {
+      return null;
+    }
 
     let predicates = new relationalStore.RdbPredicates(tableName);
     predicates.equalTo('id', id);
@@ -226,7 +241,9 @@ export class DBManager {
 
   // 查询所有脏数据 (需同步的数据)
   static async queryDirty<T>(tableName: string): Promise<T[]> {
-    if (!DBManager.store) return [];
+    if (!DBManager.store) {
+      return [];
+    }
 
     let predicates = new relationalStore.RdbPredicates(tableName);
     predicates.equalTo('is_dirty', 1); // 查脏位
@@ -248,7 +265,9 @@ export class DBManager {
 
   // 执行原生 SQL (用于批量更新状态)
   static async executeSql(sql: string, args: Array<relationalStore.ValueType> = []): Promise<void> {
-    if (!DBManager.store) return;
+    if (!DBManager.store) {
+      return;
+    }
     try {
       await DBManager.store.executeSql(sql, args);
     } catch (err) {
@@ -278,41 +297,49 @@ export class DBManager {
   }
 
   // ================= 种子数据 (Seed) =================
+  // 构建欢迎内容（私有方法）
+
 
   private static async checkAndSeedData() {
-    if (!DBManager.store) return;
+    if (!DBManager.store) {
+      return;
+    }
 
     // 1) 检查 local_diary 是否已有数据（有就不再 seed）
     const predicates = new relationalStore.RdbPredicates('local_diary');
     const resultSet = await DBManager.store.query(predicates);
     const hasData = resultSet.rowCount > 0;
     resultSet.close();
-    if (hasData) return;
+    if (hasData) {
+      return;
+    }
 
     console.info('[DBManager] Seeding sample data...');
     const now = Date.now();
 
-    // 2) 生成约 12 条数据：日记 7 + 账单 3 + 待办 2
+    // 2) 生成 1 条欢迎日记
     const diaries: DiaryModel[] = [
       {
         id: util.generateRandomUUID(true),
         user_id: 'guest',
-        content: '清晨走过珞珈山，风很轻，脑子也很清醒。今天想把事情一件件做完😊',
-        mood: 'calm',
+        content: buildWelcomeContent(),
+        mood: 'excited',
         weather: 'sunny',
-        create_time: now - 86400000 * 4 + 3600000 * 8,
-        update_time: now - 86400000 * 4 + 3600000 * 8,
+        create_time: now,
+        update_time: now,
         is_dirty: 1,
         is_deleted: 0
       },
-      // ... (其他种子数据省略，逻辑不变)
     ];
-    // 为了简化代码展示，这里略去具体的种子数据内容，保持原样即可
-    // 实际写入时，种子数据是初始化的，所以依然用 insertOrUpdate
     for (const d of diaries) {
       await DBManager.insertOrUpdate('local_diary', d);
     }
-    // ... 账单和待办的循环略 ...
     console.info('[DBManager] Seed data inserted!');
   }
+}
+
+function buildWelcomeContent(): string {
+  return `
+欢迎来到流年笔记！✨
+点击底部➕记录生活点滴`;
 }

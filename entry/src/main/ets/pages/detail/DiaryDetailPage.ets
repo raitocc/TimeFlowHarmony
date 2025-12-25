@@ -267,7 +267,7 @@ struct DiaryDetailPage {
             if (this.isEditing) {
               TextArea({ text: this.editContent })
                 .fontSize(16)
-                .lineHeight(26)
+                .lineHeight(28)
                 .fontColor('#374151')
                 .backgroundColor('#FEFBF6')
                 .borderRadius(0)
