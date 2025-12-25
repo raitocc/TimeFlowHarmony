@@ -12,7 +12,7 @@ const STORE_CONFIG: relationalStore.StoreConfig = {
 export class DBManager {
   private static store: relationalStore.RdbStore | null = null;
 
-  static async init(context: common.UIAbilityContext): Promise<void> {
+  static async init(context: common.Context): Promise<void> {
     try {
       DBManager.store = await relationalStore.getRdbStore(context, STORE_CONFIG);
       console.info('[DBManager] RdbStore initialized');
