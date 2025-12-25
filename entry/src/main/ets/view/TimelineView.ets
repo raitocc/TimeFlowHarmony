@@ -9,6 +9,9 @@ export struct TimelineView {
   @Prop currentFilter: string;
   @Prop listRefreshKey: number;
 
+  // 新增：父组件传递的回调函数
+  onTodoToggle: (item: FlowItemWithType) => void = () => {};
+
   // 渲染单个卡片 (点击跳转逻辑封装在此)
   @Builder
   RenderCard(item: FlowItemWithType) {
@@ -18,7 +21,15 @@ export struct TimelineView {
       } else if (item._type === RecordType.BILL) {
         BillCard({ item: item })
       } else if (item._type === RecordType.TODO) {
-        TodoCard({ item: item })
+        TodoCard({
+          item: item,
+          // 传递点击回调
+          onCheckClick: () => {
+            if (this.onTodoToggle) {
+              this.onTodoToggle(item);
+            }
+          }
+        })
       }
     }
     .onClick(() => {

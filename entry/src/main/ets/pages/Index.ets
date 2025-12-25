@@ -1,6 +1,7 @@
 import { DBManager } from '../common/utils/DBManager';
 import { DiaryModel, BillModel, TodoModel, RecordType } from '../common/model/Schema';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { relationalStore } from '@kit.ArkData'; // 引入 Rdb 模块
 import { HomeHeader, BottomControls } from '../view/HomeWidgets';
 import { SyncService } from '../common/utils/SyncService';
 
@@ -71,6 +72,44 @@ struct Index {
       console.error('Load failed:', (err as BusinessError).message);
     } finally {
       this.isLoading = false;
+    }
+  }
+
+  // 🔄 新增：处理 Todo 打勾逻辑
+  async toggleTodo(item: FlowItemWithType) {
+    if (item._type !== RecordType.TODO) return;
+
+    // 1. 计算新状态
+    const newStatus = item.is_completed === 1 ? 0 : 1;
+    const now = Date.now();
+
+    try {
+      // 2. 更新数据库
+      // 注意：这里假设 DBManager.update 封装了 update 逻辑，或者我们需要手动构建 predicates
+      const predicates = new relationalStore.RdbPredicates('local_todo');
+      predicates.equalTo('id', item.id);
+
+      const valueBucket: relationalStore.ValuesBucket = {
+        is_completed: newStatus,
+        update_time: now,
+        is_dirty: 1 // 标记为脏数据，等待同步
+      };
+
+      await DBManager.update(valueBucket, predicates);
+
+      // 3. 更新内存数据 (Optimistic Update)
+      // 直接修改内存中的对象，避免重新 loadData 带来的闪烁，提升体验
+      item.is_completed = newStatus;
+      item.update_time = now;
+      item.is_dirty = 1;
+
+      // 4. 强制刷新 UI
+      this.listRefreshKey++;
+
+      console.info(`Todo ${item.id} toggled to ${newStatus}`);
+
+    } catch (err) {
+      console.error('Toggle todo failed:', (err as BusinessError).message);
     }
   }
 
@@ -156,12 +195,15 @@ struct Index {
             LoadingProgress().width(40).height(40).color('#673AB7')
           }.width('100%').height('100%').justifyContent(FlexAlign.Center)
         } else {
-          // 2. 时间轴列表视图 (已拆分)
-          // 传入 @State 变量会自动转换为 @Link 所需的引用
+          // 2. 时间轴列表视图
           TimelineView({
             groupedData: $groupedData,
             currentFilter: this.currentFilter,
-            listRefreshKey: this.listRefreshKey
+            listRefreshKey: this.listRefreshKey,
+            // 传递回调函数
+            onTodoToggle: (item: FlowItemWithType) => {
+              this.toggleTodo(item);
+            }
           })
             .layoutWeight(1)
         }

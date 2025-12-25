@@ -101,6 +101,21 @@ export class DBManager {
     }
   }
 
+  // ================= 🔥 新增：通用更新方法 (Update) =================
+  // 专门用于部分字段更新 (如 tod0 打钩)，Index.ets 中调用
+  static async update(valueBucket: relationalStore.ValuesBucket, predicates: relationalStore.RdbPredicates): Promise<number> {
+    if (!DBManager.store) return 0;
+
+    try {
+      const rows = await DBManager.store.update(valueBucket, predicates);
+      return rows; // 返回受影响的行数
+    } catch (err) {
+      const error = err as BusinessError;
+      console.error(`[DBManager] Update failed: ${error.message}`);
+      return 0;
+    }
+  }
+
   // ================= 🔥 新增：同步专用保存 (Insert Synced Data) =================
   // 核心区别：完全信任 record 里的 update_time 和 is_dirty，不强制覆盖
   static async insertSyncedData(tableName: string, record: BaseRecord): Promise<boolean> {
@@ -300,5 +315,4 @@ export class DBManager {
     // ... 账单和待办的循环略 ...
     console.info('[DBManager] Seed data inserted!');
   }
-
 }
