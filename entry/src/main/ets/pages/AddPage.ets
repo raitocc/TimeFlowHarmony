@@ -12,24 +12,18 @@ import { DateTimePicker } from '../view/DateTimePicker';
 struct AddPage {
   @State currentTab: number = 0;
   @State isLoading: boolean = false;
-
   @State diaryTime: Date = new Date();
   @State billTime: Date = new Date();
-
   // ✨ 新增：Todo 的创建时间
   @State todoTime: Date = new Date();
-
   @State todoDeadline: Date = new Date();
   @State hasDeadline: boolean = false;
-
   @State diaryContent: string = '';
   @State diaryMood: string = 'happy';
   @State diaryWeather: string = 'sunny';
-
   @State billAmount: string = '';
   @State billType: string = '餐饮';
   @State billRemark: string = '';
-
   @State todoContent: string = '';
 
   // === 保存逻辑 ===
@@ -105,7 +99,8 @@ struct AddPage {
   }
 
   // === 1. 日记表单 (沉浸式) ===
-  @Builder DiaryForm() {
+  @Builder
+  DiaryForm() {
     Column({ space: 16 }) {
       // 顶部工具栏：时间、心情、天气
       Column({ space: 12 }) {
@@ -183,7 +178,8 @@ struct AddPage {
   }
 
   // === 2. 账单表单 (数字优先) ===
-  @Builder BillForm() {
+  @Builder
+  BillForm() {
     Column({ space: 24 }) {
       DateTimePicker({ title: '入账时间', date: $billTime })
 
@@ -191,16 +187,19 @@ struct AddPage {
       Column() {
         Text('支出金额').fontSize(14).fontColor('#9CA3AF').margin({ bottom: 8 })
         Row() {
-          Text('¥').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
+          Text('¥').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
           TextInput({ placeholder: '0.00', text: this.billAmount })
             .type(InputType.NUMBER_DECIMAL)
-            .fontSize(48)
+            .fontSize(40)
             .fontWeight(FontWeight.Bold)
             .fontColor('#1F2937')
             .caretColor('#673AB7')
             .backgroundColor(Color.Transparent)
             .width('70%')
             .textAlign(TextAlign.Center)
+            .inputFilter('^\\d*\\.?\\d{0,2}$', (val) => {
+              // 这里可以弹窗提示 "最多两位小数"，也可以什么都不做（静默拦截）
+            })
             .onChange((val) => this.billAmount = val)
         }
         .justifyContent(FlexAlign.Center)
@@ -233,7 +232,6 @@ struct AddPage {
         .columnsTemplate('1fr 1fr 1fr 1fr')
         .rowsGap(12)
         .columnsGap(12)
-        // ✨ 优化：增加高度，足以容纳 3 行 (4x3=12个)，解决溢出滚动问题
         .height(160)
       }
 
@@ -253,13 +251,19 @@ struct AddPage {
   }
 
   // === 3. 待办表单 (卡片式) ===
-  @Builder TodoForm() {
+  @Builder
+  TodoForm() {
     Column({ space: 16 }) {
       // ✨ 新增：创建时间选择器
       Column() {
         DateTimePicker({ title: '创建时间', date: $todoTime })
       }
-      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+      .padding({
+        left: 16,
+        right: 16,
+        top: 12,
+        bottom: 12
+      })
       .backgroundColor(Color.White)
       .borderRadius(16)
       .shadow({ radius: 8, color: '#0A000000', offsetY: 2 })
@@ -315,7 +319,8 @@ struct AddPage {
     .padding(20)
   }
 
-  @Builder TabBar() {
+  @Builder
+  TabBar() {
     Row() {
       this.TabItem('📝 日记', 0)
       this.TabItem('💰 账单', 1)
@@ -327,7 +332,8 @@ struct AddPage {
     .margin({ bottom: 10 })
   }
 
-  @Builder TabItem(label: string, index: number) {
+  @Builder
+  TabItem(label: string, index: number) {
     Column() {
       Text(label)
         .fontSize(15)
@@ -393,7 +399,12 @@ struct AddPage {
           .width(60)
       }
       .width('100%')
-      .padding({ left: 12, right: 16, top: 8, bottom: 8 })
+      .padding({
+        left: 12,
+        right: 16,
+        top: 8,
+        bottom: 8
+      })
       .backgroundColor(Color.White)
 
       this.TabBar()
