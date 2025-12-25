@@ -3,6 +3,7 @@ import { DiaryModel, BillModel, TodoModel, RecordType, BaseRecord } from '../com
 import { BusinessError } from '@kit.BasicServicesKit';
 import { HomeHeader, BottomControls } from '../view/HomeWidgets';
 import { DiaryCard, BillCard, TodoCard, CardProps } from '../view/RecordCards';
+import { SyncService } from '../common/utils/SyncService';
 
 // 扩展类型定义
 interface FlowItemWithType extends CardProps {
@@ -28,7 +29,6 @@ struct Index {
   @State currentFilter: string = 'all';
   @State isLoading: boolean = true;
   // 🔥 强制刷新 Key
-  // 每次 loadData 完成后 +1，用于强制触发 List 的重绘
   @State listRefreshKey: number = 0;
 
   async onPageShow() {
@@ -173,7 +173,7 @@ struct Index {
     return dateStr;
   }
 
-  // 渲染单个卡片 (增加点击跳转逻辑)
+  // 渲染单个卡片
   @Builder
   RenderCard(item: FlowItemWithType) {
     Column() {
@@ -201,24 +201,22 @@ struct Index {
       if (targetPage) {
         this.getUIContext().getRouter().pushUrl({
           url: targetPage,
-          params: { id: item.id } // 传递 ID
+          params: { id: item.id }
         });
       }
     })
   }
 
-  // 🔥 组 Header (时间线节点)
+  // 组 Header
   @Builder
   GroupHeader(group: DayGroup) {
     Row() {
-      // 1. 点 (Stack 叠加描边)
+      // 1. 点
       Stack() {
-        // 遮罩，防止背景线穿过圆点
         Circle({ width: 14, height: 14 }).fill('#F8F9FC')
-        // 核心圆点
         Circle({ width: 10, height: 10 })
           .fill(Color.White)
-          .stroke('#818CF8') // Indigo-400
+          .stroke('#818CF8')
           .strokeWidth(3)
       }
       .width(14).height(14)
@@ -227,25 +225,19 @@ struct Index {
       Text(group.displayDate)
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#9CA3AF') // Gray-400
+        .fontColor('#9CA3AF')
         .backgroundColor('rgba(255,255,255,0.6)')
         .backdropBlur(10)
-        .padding({
-          left: 8,
-          right: 8,
-          top: 2,
-          bottom: 2
-        })
+        .padding({ left: 8, right: 8, top: 2, bottom: 2 })
         .borderRadius(10)
         .shadow({ radius: 2, color: '#0D000000', offsetY: 1 })
-        .margin({ left: 10 }) // 离点有点距离
+        .margin({ left: 10 })
     }
     .width('100%')
-    .height(44) // Header 高度
+    .height(44)
     .alignItems(VerticalAlign.Center)
-    // 🎯 关键对齐：确保点在背景线正中间
     .padding({ left: 21 })
-    .backgroundColor('#F8F9FC') // 背景色不透明，遮挡吸顶时下方的内容
+    .backgroundColor('#F8F9FC')
   }
 
   build() {
@@ -261,86 +253,91 @@ struct Index {
         // 顶部 Header
         HomeHeader({
           currentToken: this.currentToken,
-          currentFilter: $currentFilter, // 传入 Link
-          // 修复：显式传递回调
+          currentFilter: $currentFilter,
           onFilterClick: (filter: string) => {
             this.currentFilter = filter;
-            this.applyFilterAndGroup(); // 点击立刻重组数据
+            this.applyFilterAndGroup();
           },
-          onSyncClick: () => {
-            this.getUIContext().getPromptAction().showToast({ message: '开始同步...' })
+          // 📝 改动：处理同步逻辑并刷新 UI
+          onSyncClick: async () => {
+            // 1. 执行同步
+            const success = await SyncService.syncFull(this.getUIContext());
+
+            // 2. 如果成功，重新拉取本地数据库的数据并刷新 UI
+            if (success) {
+              await this.loadData();
+            }
           }
         })
 
-        // 列表区域 (Stack 用来放背景线)
-        Stack({ alignContent: Alignment.TopStart }) {
+        if (this.isLoading) {
+          Column() {
+            LoadingProgress().width(40).height(40).color('#673AB7')
+          }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+        } else {
+          Stack({ alignContent: Alignment.TopStart }) {
+            // 背景线
+            Column()
+              .width(2)
+              .height('100%')
+              .linearGradient({
+                angle: 180,
+                colors: [['#E5E7EB', 0.0], ['#E5E7EB', 0.8], ['transparent', 1.0]]
+              })
+              .margin({ left: 27 })
+              .zIndex(0)
 
-          // 🔥 贯穿时间背景线
-          Column()
-            .width(2)
-            .height('100%')
-            .linearGradient({
-              angle: 180,
-              colors: [['#E5E7EB', 0.0], ['#E5E7EB', 0.8], ['transparent', 1.0]] // Gray-200 to Transparent
-            })
-            .margin({ left: 27 }) // React: left-[27px]
-            .zIndex(0)
+            // 核心列表
+            List() {
+              ForEach(this.groupedData, (group: DayGroup) => {
+                ListItemGroup({ header: this.GroupHeader(group) }) {
+                  ListItem() {
+                    Row() {
+                      // 左栏
+                      Column() {
+                        ForEach(group.leftItems, (item: FlowItemWithType) => {
+                          this.RenderCard(item)
+                        }, (item: FlowItemWithType) => item.id)
+                      }
+                      .layoutWeight(1)
+                      .padding({ right: 4 })
 
-          // 核心列表
-          List() {
-            ForEach(this.groupedData, (group: DayGroup) => {
-              // 吸顶 Header
-              ListItemGroup({ header: this.GroupHeader(group) }) {
-                ListItem() {
-                  // 双栏布局容器
-                  Row() {
-                    // 左栏 (偶数)
-                    Column() {
-                      ForEach(group.leftItems, (item: FlowItemWithType) => {
-                        this.RenderCard(item)
-                      }, (item: FlowItemWithType) => item.id)
+                      // 右栏
+                      Column() {
+                        ForEach(group.rightItems, (item: FlowItemWithType) => {
+                          this.RenderCard(item)
+                        }, (item: FlowItemWithType) => item.id)
+                      }
+                      .layoutWeight(1)
+                      .padding({ left: 4 })
                     }
-                    .layoutWeight(1)
-                    .padding({ right: 4 })
-
-                    // 右栏 (奇数)
-                    Column() {
-                      ForEach(group.rightItems, (item: FlowItemWithType) => {
-                        this.RenderCard(item)
-                      }, (item: FlowItemWithType) => item.id)
-                    }
-                    .layoutWeight(1)
-                    .padding({ left: 4 })
+                    .alignItems(VerticalAlign.Top)
+                    .width('100%')
+                    .padding({ left: 50, right: 16, bottom: 20 })
                   }
-                  .alignItems(VerticalAlign.Top)
-                  .width('100%')
-                  // 留出左边距给时间线
-                  .padding({ left: 50, right: 16, bottom: 20 })
                 }
-              }
-            }, (group: DayGroup) => {
-              // 🔥🔥🔥 将 listRefreshKey 加入 Key 中，强制触发 UI 刷新 🔥🔥🔥
-              return group.dateStr + '_' + this.currentFilter + '_' + this.listRefreshKey;
-            })
+              }, (group: DayGroup) => {
+                return group.dateStr + '_' + this.currentFilter + '_' + this.listRefreshKey;
+              })
 
-            // 底部结束语
-            ListItem() {
-              Column() {
-                Text('End of Timeline')
-                  .fontSize(10)
-                  .fontColor('#D1D5DB')
-                  .textCase(TextCase.UpperCase)
-                  .letterSpacing(2)
-              }.width('100%').height(100).justifyContent(FlexAlign.Center)
+              ListItem() {
+                Column() {
+                  Text('End of Timeline')
+                    .fontSize(10)
+                    .fontColor('#D1D5DB')
+                    .textCase(TextCase.UpperCase)
+                    .letterSpacing(2)
+                }.width('100%').height(100).justifyContent(FlexAlign.Center)
+              }
             }
+            .width('100%')
+            .height('100%')
+            .scrollBar(BarState.Off)
+            .sticky(StickyStyle.Header)
+            .zIndex(1)
           }
-          .width('100%')
-          .height('100%')
-          .scrollBar(BarState.Off)
-          .sticky(StickyStyle.Header) // 吸顶
-          .zIndex(1)
+          .layoutWeight(1)
         }
-        .layoutWeight(1)
       }
       .width('100%')
       .height('100%')
@@ -348,11 +345,9 @@ struct Index {
       // 2. 底部按钮
       BottomControls({
         onCalendarClick: () => {
-          // 🔥 跳转日历
           this.getUIContext().getRouter().pushUrl({ url: 'pages/CalendarPage' });
         },
         onAddClick: () => {
-          // 🔥 跳转到新增页面
           this.getUIContext().getRouter().pushUrl({ url: 'pages/AddPage' });
         }
       })

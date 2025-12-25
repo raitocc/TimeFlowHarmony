@@ -6,28 +6,23 @@ import { UserStore } from '../common/utils/UserStore';
 @Component
 export struct HomeHeader {
   @Prop currentToken: string;
-  @Link currentFilter: string; // 双向绑定，确保父组件能收到变化
-  // 提供一个回调，因为 @Link 有时候在复杂嵌套中触发 Watch 可能有延迟
-  onFilterClick: (filter: string) => void = () => {
-  };
-  onSyncClick: () => void = () => {
-  };
+  @Link currentFilter: string;
 
-  // 退出登录回调
+  onFilterClick: (filter: string) => void = () => {};
+
+  // 📝 改动1：这里必须定义为返回 Promise，因为父组件传进来的逻辑是异步的
+  onSyncClick: () => Promise<void> = async () => {};
+
   async handleLogout() {
     await UserStore.setToken('');
-    // 强制刷新或通知父组件
   }
 
-  // 点击头像/云朵的处理逻辑
   async handleUserClick() {
     const uiContext = this.getUIContext();
 
     if (!this.currentToken) {
-      // 未登录 -> 跳登录页
       uiContext.getRouter().pushUrl({ url: 'pages/LoginPage' });
     } else {
-      // 已登录 -> 弹菜单
       ActionSheet.show({
         title: '数据同步与账户',
         message: '请选择操作',
@@ -37,7 +32,8 @@ export struct HomeHeader {
           {
             title: '☁️ 立即同步数据',
             action: async () => {
-              await SyncService.syncFull(uiContext);
+              // 📝 改动2：这里加上 await，确保同步逻辑执行完
+              await this.onSyncClick();
             }
           },
           {
@@ -53,7 +49,6 @@ export struct HomeHeader {
 
   build() {
     Column() {
-      // 1. 顶部 Header (时间/电池栏忽略，因为这是App不是OS)
       Row() {
         Text('TimeFlow')
           .fontSize(22)
@@ -66,7 +61,6 @@ export struct HomeHeader {
           if (this.currentToken) {
             Text('☁️').fontSize(18).fontColor('#673AB7')
           } else {
-            // 未登录显示人头
             Text('👤').fontSize(18).fontColor('#9E9E9E')
           }
         }
@@ -74,35 +68,18 @@ export struct HomeHeader {
         .width(36)
         .height(36)
         .onClick(() => {
-          this.handleUserClick(); // 🔥 新的点击逻辑
+          this.handleUserClick();
         })
       }
       .width('100%')
-      .padding({
-        left: 20,
-        right: 20,
-        top: 10,
-        bottom: 10
-      })
+      .padding({ left: 20, right: 20, top: 10, bottom: 10 })
       .backgroundColor('#F8F9FC')
 
-      // 2. 筛选 Chip 组
       List({ space: 8 }) {
-        ListItem() {
-          this.FilterChip('全部', 'all')
-        }
-
-        ListItem() {
-          this.FilterChip('📝 日记', RecordType.DIARY)
-        }
-
-        ListItem() {
-          this.FilterChip('💰 账单', RecordType.BILL)
-        }
-
-        ListItem() {
-          this.FilterChip('✅ 待办', RecordType.TODO)
-        }
+        ListItem() { this.FilterChip('全部', 'all') }
+        ListItem() { this.FilterChip('📝 日记', RecordType.DIARY) }
+        ListItem() { this.FilterChip('💰 账单', RecordType.BILL) }
+        ListItem() { this.FilterChip('✅ 待办', RecordType.TODO) }
       }
       .listDirection(Axis.Horizontal)
       .width('100%')
@@ -118,17 +95,16 @@ export struct HomeHeader {
   FilterChip(label: string, type: string) {
     Button(label)
       .type(ButtonType.Capsule)
-      .backgroundColor(this.currentFilter === type ? '#1F2937' : '#FFFFFF') // Black vs White
-      .fontColor(this.currentFilter === type ? '#FFFFFF' : '#6B7280') // White vs Gray-500
+      .backgroundColor(this.currentFilter === type ? '#1F2937' : '#FFFFFF')
+      .fontColor(this.currentFilter === type ? '#FFFFFF' : '#6B7280')
       .fontSize(11)
       .fontWeight(FontWeight.Medium)
       .height(28)
       .border({ width: 1, color: this.currentFilter === type ? '#1F2937' : 'transparent' })
-      .shadow(this.currentFilter === type ? { radius: 4, color: '#4D000000', offsetY: 2 } :
-        { radius: 0, color: Color.Transparent })
+      .shadow(this.currentFilter === type ? { radius: 4, color: '#4D000000', offsetY: 2 } : { radius: 0, color: Color.Transparent })
       .onClick(() => {
-        this.currentFilter = type; // 更新 Link
-        this.onFilterClick(type); // 触发回调
+        this.currentFilter = type;
+        this.onFilterClick(type);
       })
   }
 }
@@ -136,14 +112,11 @@ export struct HomeHeader {
 // === 底部 FAB ===
 @Component
 export struct BottomControls {
-  onAddClick: () => void = () => {
-  };
-  onCalendarClick: () => void = () => {
-  };
+  onAddClick: () => void = () => {};
+  onCalendarClick: () => void = () => {};
 
   build() {
     Row() {
-      // 左侧日历
       Button() {
         Text('📅').fontSize(20)
       }
@@ -151,21 +124,20 @@ export struct BottomControls {
       .width(44)
       .height(44)
       .backgroundColor('rgba(255, 255, 255, 0.8)')
-      .backdropBlur(20) // 毛玻璃
+      .backdropBlur(20)
       .shadow({ radius: 8, color: '#1A000000', offsetY: 4 })
       .border({ width: 1, color: 'rgba(255, 255, 255, 0.6)' })
       .onClick(this.onCalendarClick)
 
       Blank()
 
-      // 右侧 FAB
       Button() {
         Text('➕').fontSize(24).fontColor(Color.White)
       }
       .type(ButtonType.Circle)
-      .width(56) // 大一点
+      .width(56)
       .height(56)
-      .backgroundColor('#1F2937') // Black
+      .backgroundColor('#1F2937')
       .shadow({ radius: 8, color: '#4D000000', offsetY: 4 })
       .onClick(this.onAddClick)
     }
