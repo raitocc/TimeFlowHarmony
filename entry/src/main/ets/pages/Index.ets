@@ -13,7 +13,7 @@ interface FlowItemWithType extends CardProps {
 interface DayGroup {
   dateStr: string; // YYYY-MM-DD
   displayDate: string; // "今天"
-  leftItems: FlowItemWithType[];  // 偶数项
+  leftItems: FlowItemWithType[]; // 偶数项
   rightItems: FlowItemWithType[]; // 奇数项
 }
 
@@ -21,15 +21,12 @@ interface DayGroup {
 @Component
 struct Index {
   @StorageLink('token') currentToken: string = '';
-
   // 原始全量数据 (缓存)
   @State allData: FlowItemWithType[] = [];
   // UI 渲染用的分组数据
   @State groupedData: DayGroup[] = [];
-
   @State currentFilter: string = 'all';
   @State isLoading: boolean = true;
-
   // 🔥 强制刷新 Key
   // 每次 loadData 完成后 +1，用于强制触发 List 的重绘
   @State listRefreshKey: number = 0;
@@ -55,23 +52,42 @@ struct Index {
       // 转换并打标签
       const list1 = diaries.map((d): FlowItemWithType => ({
         _type: RecordType.DIARY,
-        id: d.id, user_id: d.user_id, create_time: d.create_time, update_time: d.update_time,
-        is_dirty: d.is_dirty, is_deleted: d.is_deleted,
-        content: d.content, mood: d.mood, weather: d.weather, images: d.images
+        id: d.id,
+        user_id: d.user_id,
+        create_time: d.create_time,
+        update_time: d.update_time,
+        is_dirty: d.is_dirty,
+        is_deleted: d.is_deleted,
+        content: d.content,
+        mood: d.mood,
+        weather: d.weather,
+        images: d.images
       } as FlowItemWithType));
 
       const list2 = bills.map((b): FlowItemWithType => ({
         _type: RecordType.BILL,
-        id: b.id, user_id: b.user_id, create_time: b.create_time, update_time: b.update_time,
-        is_dirty: b.is_dirty, is_deleted: b.is_deleted,
-        amount: b.amount, type: b.type, remark: b.remark
+        id: b.id,
+        user_id: b.user_id,
+        create_time: b.create_time,
+        update_time: b.update_time,
+        is_dirty: b.is_dirty,
+        is_deleted: b.is_deleted,
+        amount: b.amount,
+        type: b.type,
+        remark: b.remark
       } as FlowItemWithType));
 
       const list3 = todos.map((t): FlowItemWithType => ({
         _type: RecordType.TODO,
-        id: t.id, user_id: t.user_id, create_time: t.create_time, update_time: t.update_time,
-        is_dirty: t.is_dirty, is_deleted: t.is_deleted,
-        content: t.content, is_completed: t.is_completed, deadline: t.deadline
+        id: t.id,
+        user_id: t.user_id,
+        create_time: t.create_time,
+        update_time: t.update_time,
+        is_dirty: t.is_dirty,
+        is_deleted: t.is_deleted,
+        content: t.content,
+        is_completed: t.is_completed,
+        deadline: t.deadline
       } as FlowItemWithType));
 
       // 合并 & 排序
@@ -106,8 +122,12 @@ struct Index {
 
     list.forEach(item => {
       const d = new Date(item.create_time);
-      const key = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
-      if (!map.has(key)) map.set(key, []);
+      const key = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate()
+        .toString()
+        .padStart(2, '0')}`;
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
       map.get(key)?.push(item);
     });
 
@@ -119,8 +139,11 @@ struct Index {
       const left: FlowItemWithType[] = [];
       const right: FlowItemWithType[] = [];
       items.forEach((item, index) => {
-        if (index % 2 === 0) left.push(item);
-        else right.push(item);
+        if (index % 2 === 0) {
+          left.push(item);
+        } else {
+          right.push(item);
+        }
       });
 
       groups.push({
@@ -141,13 +164,18 @@ struct Index {
     const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
     const diff = today.getTime() - targetDay.getTime();
 
-    if (diff === 0) return '今天';
-    if (diff === 86400000) return '昨天';
+    if (diff === 0) {
+      return '今天';
+    }
+    if (diff === 86400000) {
+      return '昨天';
+    }
     return dateStr;
   }
 
   // 渲染单个卡片 (增加点击跳转逻辑)
-  @Builder RenderCard(item: FlowItemWithType) {
+  @Builder
+  RenderCard(item: FlowItemWithType) {
     Column() {
       if (item._type === RecordType.DIARY) {
         DiaryCard({ item: item })
@@ -160,9 +188,15 @@ struct Index {
     .onClick(() => {
       // 路由分发
       let targetPage = '';
-      if (item._type === RecordType.DIARY) targetPage = 'pages/detail/DiaryDetailPage';
-      if (item._type === RecordType.BILL) targetPage = 'pages/detail/BillDetailPage';
-      if (item._type === RecordType.TODO) targetPage = 'pages/detail/TodoDetailPage';
+      if (item._type === RecordType.DIARY) {
+        targetPage = 'pages/detail/DiaryDetailPage';
+      }
+      if (item._type === RecordType.BILL) {
+        targetPage = 'pages/detail/BillDetailPage';
+      }
+      if (item._type === RecordType.TODO) {
+        targetPage = 'pages/detail/TodoDetailPage';
+      }
 
       if (targetPage) {
         this.getUIContext().getRouter().pushUrl({
@@ -174,7 +208,8 @@ struct Index {
   }
 
   // 🔥 组 Header (时间线节点)
-  @Builder GroupHeader(group: DayGroup) {
+  @Builder
+  GroupHeader(group: DayGroup) {
     Row() {
       // 1. 点 (Stack 叠加描边)
       Stack() {
@@ -195,7 +230,12 @@ struct Index {
         .fontColor('#9CA3AF') // Gray-400
         .backgroundColor('rgba(255,255,255,0.6)')
         .backdropBlur(10)
-        .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+        .padding({
+          left: 8,
+          right: 8,
+          top: 2,
+          bottom: 2
+        })
         .borderRadius(10)
         .shadow({ radius: 2, color: '#0D000000', offsetY: 1 })
         .margin({ left: 10 }) // 离点有点距离
@@ -308,7 +348,8 @@ struct Index {
       // 2. 底部按钮
       BottomControls({
         onCalendarClick: () => {
-          this.getUIContext().getPromptAction().showToast({ message: '日历' })
+          // 🔥 跳转日历
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/CalendarPage' });
         },
         onAddClick: () => {
           // 🔥 跳转到新增页面

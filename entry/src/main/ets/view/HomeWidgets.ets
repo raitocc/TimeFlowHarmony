@@ -1,54 +1,108 @@
 import { RecordType } from '../common/model/Schema';
+import { SyncService } from '../common/utils/SyncService';
+import { UserStore } from '../common/utils/UserStore';
 
 // === 顶部栏 ===
 @Component
 export struct HomeHeader {
   @Prop currentToken: string;
   @Link currentFilter: string; // 双向绑定，确保父组件能收到变化
-
   // 提供一个回调，因为 @Link 有时候在复杂嵌套中触发 Watch 可能有延迟
-  onFilterClick: (filter: string) => void = () => {};
-  onSyncClick: () => void = () => {};
+  onFilterClick: (filter: string) => void = () => {
+  };
+  onSyncClick: () => void = () => {
+  };
+
+  // 退出登录回调
+  async handleLogout() {
+    await UserStore.setToken('');
+    // 强制刷新或通知父组件
+  }
+
+  // 点击头像/云朵的处理逻辑
+  async handleUserClick() {
+    const uiContext = this.getUIContext();
+
+    if (!this.currentToken) {
+      // 未登录 -> 跳登录页
+      uiContext.getRouter().pushUrl({ url: 'pages/LoginPage' });
+    } else {
+      // 已登录 -> 弹菜单
+      ActionSheet.show({
+        title: '数据同步与账户',
+        message: '请选择操作',
+        autoCancel: true,
+        alignment: DialogAlignment.Bottom,
+        sheets: [
+          {
+            title: '☁️ 立即同步数据',
+            action: async () => {
+              await SyncService.syncFull(uiContext);
+            }
+          },
+          {
+            title: '🚪 退出登录',
+            action: () => {
+              this.handleLogout();
+            }
+          }
+        ]
+      })
+    }
+  }
 
   build() {
     Column() {
       // 1. 顶部 Header (时间/电池栏忽略，因为这是App不是OS)
       Row() {
-        // 标题 (TimeFlow)
         Text('TimeFlow')
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
-          // 渐变色模拟 (ArkTS 渐变只能用于通用属性，这里简化为紫色)
           .fontColor('#673AB7')
 
         Blank()
 
-        // 同步按钮
         Button({ type: ButtonType.Circle }) {
-          // 根据 token 状态显示不同图标
           if (this.currentToken) {
             Text('☁️').fontSize(18).fontColor('#673AB7')
           } else {
-            Text('☁️').fontSize(18).fontColor('#9E9E9E')
+            // 未登录显示人头
+            Text('👤').fontSize(18).fontColor('#9E9E9E')
           }
         }
         .backgroundColor(this.currentToken ? '#EDE7F6' : '#F5F5F5')
         .width(36)
         .height(36)
         .onClick(() => {
-          this.onSyncClick();
+          this.handleUserClick(); // 🔥 新的点击逻辑
         })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 10, bottom: 10 })
-      .backgroundColor('#F8F9FC') // 背景色匹配
+      .padding({
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: 10
+      })
+      .backgroundColor('#F8F9FC')
 
       // 2. 筛选 Chip 组
       List({ space: 8 }) {
-        ListItem() { this.FilterChip('全部', 'all') }
-        ListItem() { this.FilterChip('📝 日记', RecordType.DIARY) }
-        ListItem() { this.FilterChip('💰 账单', RecordType.BILL) }
-        ListItem() { this.FilterChip('✅ 待办', RecordType.TODO) }
+        ListItem() {
+          this.FilterChip('全部', 'all')
+        }
+
+        ListItem() {
+          this.FilterChip('📝 日记', RecordType.DIARY)
+        }
+
+        ListItem() {
+          this.FilterChip('💰 账单', RecordType.BILL)
+        }
+
+        ListItem() {
+          this.FilterChip('✅ 待办', RecordType.TODO)
+        }
       }
       .listDirection(Axis.Horizontal)
       .width('100%')
@@ -60,7 +114,8 @@ export struct HomeHeader {
     .backgroundColor('#F8F9FC')
   }
 
-  @Builder FilterChip(label: string, type: string) {
+  @Builder
+  FilterChip(label: string, type: string) {
     Button(label)
       .type(ButtonType.Capsule)
       .backgroundColor(this.currentFilter === type ? '#1F2937' : '#FFFFFF') // Black vs White
@@ -69,10 +124,11 @@ export struct HomeHeader {
       .fontWeight(FontWeight.Medium)
       .height(28)
       .border({ width: 1, color: this.currentFilter === type ? '#1F2937' : 'transparent' })
-      .shadow(this.currentFilter === type ? { radius: 4, color: '#4D000000', offsetY: 2 } : { radius: 0, color: Color.Transparent })
+      .shadow(this.currentFilter === type ? { radius: 4, color: '#4D000000', offsetY: 2 } :
+        { radius: 0, color: Color.Transparent })
       .onClick(() => {
         this.currentFilter = type; // 更新 Link
-        this.onFilterClick(type);  // 触发回调
+        this.onFilterClick(type); // 触发回调
       })
   }
 }
@@ -80,8 +136,10 @@ export struct HomeHeader {
 // === 底部 FAB ===
 @Component
 export struct BottomControls {
-  onAddClick: () => void = () => {};
-  onCalendarClick: () => void = () => {};
+  onAddClick: () => void = () => {
+  };
+  onCalendarClick: () => void = () => {
+  };
 
   build() {
     Row() {
