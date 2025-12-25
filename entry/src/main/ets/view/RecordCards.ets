@@ -20,7 +20,7 @@ const COLOR_DIARY_WARM_BG = '#FFF9C4'; // 暖色背景 (Happy/Excited)
 const COLOR_DIARY_COOL_BG = '#E3F2FD'; // 冷色背景 (Sad/Calm)
 const COLOR_ORANGE_50 = '#FFF7ED'; // 账单图标背景
 
-// 😃 心情 Emoji 映射 (恢复丰富版)
+// 😃 心情 Emoji 映射
 function getMoodEmoji(mood: string): string {
   const map: Record<string, string> = {
     'happy': '😊',
@@ -38,25 +38,37 @@ function getWeatherIcon(weather?: string): string {
   const map: Record<string, string> = {
     'sunny': '☀️',
     'rainy': '🌧️',
-    'cloudy': '☁️'
+    'cloudy': '☁️',
+    'windy': '🍃',
+    'snowy': '❄️'
   };
-  return map[weather] || '';
+  return map[weather] || '🌤️';
 }
 
 // 🎨 获取心情背景色
 function getMoodColor(mood: string): string {
-  // 暖色系心情
   if (['happy', 'excited', 'proud'].includes(mood)) {
     return COLOR_DIARY_WARM_BG;
   }
-  // 冷色系/其他
   return COLOR_DIARY_COOL_BG;
 }
 
-// 🕒 时间格式化
+// 🕒 时间格式化 (时:分)
 function formatTime(timestamp: number): string {
+  if (!timestamp) return '';
   const date = new Date(timestamp);
   return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+}
+
+// 📅 日期+时间格式化 (用于 DDL)
+function formatDateTime(timestamp: number): string {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  const m = (date.getMonth() + 1).toString().padStart(2, '0');
+  const d = date.getDate().toString().padStart(2, '0');
+  const h = date.getHours().toString().padStart(2, '0');
+  const min = date.getMinutes().toString().padStart(2, '0');
+  return `${m}月${d}日 ${h}:${min}`;
 }
 
 // 📦 通用卡片容器样式
@@ -68,18 +80,19 @@ function formatTime(timestamp: number): string {
   .margin({ bottom: 8 })
 }
 
-// 1. ✅ 待办卡片
+// 1. ✅ 待办卡片 (优化布局)
 @Component
 export struct TodoCard {
   @Prop item: CardProps;
+  onCheckClick?: () => void;
 
   build() {
     Row() {
-      // 内容区
+      // 左侧内容区
       Column() {
         // 标题
         Text(this.item.content || '')
-          .fontSize(13)
+          .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.item.is_completed ? '#9CA3AF' : '#1F2937')
           .decoration({ type: this.item.is_completed ? TextDecorationType.LineThrough : TextDecorationType.None, color: '#9CA3AF' })
@@ -87,34 +100,53 @@ export struct TodoCard {
           .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-        // 底部信息
-        Row() {
-          Row({ space: 4 }) {
-            Circle({ width: 6, height: 6 })
-              .fill(this.item.is_completed ? '#D1D5DB' : '#F87171')
+        // 底部信息栏 (垂直排列)
+        Column({ space: 4 }) {
+          // 1. 创建时间 🕒
+          Text(`创建于 ${formatTime(this.item.create_time)}`)
+            .fontSize(10)
+            .fontColor('#9CA3AF')
 
-            Text(this.item.deadline ? formatTime(this.item.deadline) : 'No DDL')
-              .fontSize(10)
-              .fontColor(this.item.is_completed ? '#D1D5DB' : '#F87171')
-          }
-
-          // 打钩圆圈
-          Stack() {
-            Circle({ width: 20, height: 20 })
-              .fill(this.item.is_completed ? '#DCFCE7' : Color.Transparent)
-              .stroke(this.item.is_completed ? '#BBF7D0' : '#E5E7EB')
-              .strokeWidth(1)
-
-            if (this.item.is_completed) {
-              Text('✔').fontSize(10).fontColor('#16A34A')
+          // 2. DDL 截止时间 (单独一行，不挤)
+          if (this.item.deadline) {
+            Row({ space: 4 }) {
+              // if (!this.item.is_completed) {
+              //   Text('⏰').fontSize(10)
+              // }
+              Text(`${formatDateTime(this.item.deadline)}`)
+                .fontSize(10)
+                .fontColor(!this.item.is_completed ? '#F87171' : '#D1D5DB') // 未完成显示红色
+                .fontWeight(!this.item.is_completed ? FontWeight.Medium : FontWeight.Normal)
             }
           }
         }
+        .alignItems(HorizontalAlign.Start)
         .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
       }
-      .width('100%')
+      .layoutWeight(1) // 占满左侧剩余空间
       .padding(12)
+
+      // 右侧：打钩圆圈
+      Column() {
+        Stack() {
+          Circle({ width: 24, height: 24 })
+            .fill(this.item.is_completed ? '#DCFCE7' : Color.Transparent)
+            .stroke(this.item.is_completed ? '#BBF7D0' : '#E5E7EB')
+            .strokeWidth(1)
+
+          if (this.item.is_completed) {
+            Text('✔').fontSize(12).fontColor('#16A34A')
+          }
+        }
+        .onClick((event) => {
+          if (this.onCheckClick) {
+            this.onCheckClick();
+          }
+        })
+        .hitTestBehavior(HitTestMode.Block)
+      }
+      .padding({ right: 12 })
+      .justifyContent(FlexAlign.Center)
     }
     .cardStyle()
     .border({
@@ -131,7 +163,6 @@ export struct BillCard {
 
   build() {
     Column() {
-      // 头部：Icon + 分类
       Row({ space: 6 }) {
         Stack() {
           Circle({ width: 24, height: 24 }).fill(COLOR_ORANGE_50)
@@ -145,7 +176,6 @@ export struct BillCard {
       .width('100%')
       .margin({ bottom: 8 })
 
-      // 金额
       Text(`¥${Math.abs(this.item.amount || 0).toFixed(1)}`)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
@@ -159,6 +189,13 @@ export struct BillCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
+
+      Text(formatTime(this.item.create_time))
+        .fontSize(10)
+        .fontColor('#9CA3AF')
+        .margin({ top: 8 })
+        .width('100%')
+        .textAlign(TextAlign.Start)
     }
     .cardStyle()
     .padding(12)
@@ -166,39 +203,33 @@ export struct BillCard {
   }
 }
 
-// 3. 📝 日记卡片 (增强版)
+// 3. 📝 日记卡片
 @Component
 export struct DiaryCard {
   @Prop item: CardProps;
 
   build() {
     Column() {
-      // 顶部色块 (根据心情变化颜色)
       Stack({ alignContent: Alignment.Center }) {
-        // 背景色块
         Rect()
           .width('100%')
           .height(64)
           .fill(getMoodColor(this.item.mood || ''))
 
-        // 😃 中间的大心情图标
-        Text(getMoodEmoji(this.item.mood || ''))
-          .fontSize(28)
-          .opacity(0.9)
-
-        // 🌦️ 右上角显示天气 (如果有)
         if (this.item.weather) {
           Text(getWeatherIcon(this.item.weather))
-            .fontSize(14)
-            .position({ x: '85%', y: '10%' }) // 绝对定位在右上角
-            .opacity(0.8)
+            .fontSize(28)
+            .opacity(0.9)
+        } else {
+          Text('☀️')
+            .fontSize(28)
+            .opacity(0.5)
         }
       }
       .width('100%')
       .height(64)
       .margin({ bottom: 8 })
 
-      // 内容区
       Column() {
         Text(this.item.content || '')
           .fontSize(12)
@@ -208,23 +239,20 @@ export struct DiaryCard {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ bottom: 8 })
 
-        // 底部
         Row() {
-          // 左下角：心情 Badge
+          Text(formatTime(this.item.create_time))
+            .fontSize(10)
+            .fontColor('#9CA3AF')
+          Blank()
           Row({ space: 4 }) {
-            // 小号心情
             Text(getMoodEmoji(this.item.mood || '')).fontSize(10)
-            // 英文 mood
             Text(this.item.mood || 'mood')
               .fontSize(10)
               .fontColor('#9CA3AF')
           }
-
-          Blank()
-
-          Text('❤').fontSize(12).fontColor('#D1D5DB')
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .padding({ left: 12, right: 12, bottom: 12 })
     }
