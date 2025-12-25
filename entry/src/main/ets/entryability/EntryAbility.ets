@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { UserStore } from '../common/utils/UserStore';
 import { DBManager } from '../common/utils/DBManager';
+import BuildProfile from 'BuildProfile';
 
 const DOMAIN = 0x0000;
 
@@ -31,6 +32,11 @@ export default class EntryAbility extends UIAbility {
   onWindowStageCreate(windowStage: window.WindowStage): void {
     // Main window is created, set main page for this ability
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+
+    // 推荐在 DEBUG 模式下使用 - 动态加载。
+    // if (BuildProfile.DEBUG) {
+    //   DebugDB.initialize(this.context);
+    // }
 
     windowStage.loadContent('pages/SplashPage', (err) => {
       if (err.code) {

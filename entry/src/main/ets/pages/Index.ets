@@ -327,7 +327,7 @@ struct Index {
           this.getUIContext().getPromptAction().showToast({ message: '日历' })
         },
         onAddClick: () => {
-          this.getUIContext().getPromptAction().showToast({ message: '新增' })
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/AddPage' });
         }
       })
     }
