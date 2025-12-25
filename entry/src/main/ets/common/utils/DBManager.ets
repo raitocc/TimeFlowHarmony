@@ -46,6 +46,7 @@ export class DBManager {
         content TEXT,
         is_completed INTEGER DEFAULT 0,
         deadline INTEGER,
+        reminder_id INTEGER,
         create_time INTEGER,
         update_time INTEGER,
         is_dirty INTEGER DEFAULT 1,
@@ -56,6 +57,13 @@ export class DBManager {
         await DBManager.store.executeSql(sqlDiary);
         await DBManager.store.executeSql(sqlBill);
         await DBManager.store.executeSql(sqlTodo);
+
+        try {
+          await DBManager.store.executeSql('ALTER TABLE local_todo ADD COLUMN reminder_id INTEGER');
+          console.info('[DBManager] Migrated: added reminder_id column');
+        } catch (e) {
+          // 忽略 "Duplicate column name" 错误
+        }
 
         await DBManager.checkAndSeedData();
       }

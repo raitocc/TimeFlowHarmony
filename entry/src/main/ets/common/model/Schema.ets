@@ -28,6 +28,8 @@ export interface BillModel extends BaseRecord {
   amount: number;      // 金额
   type: string;        // 类型 (餐饮、交通...)
   remark?: string;     // 备注
+  reminder_id?: number;// 新增：系统提醒ID (用于取消提醒)
+
 }
 
 /**
@@ -37,6 +39,7 @@ export interface TodoModel extends BaseRecord {
   content: string;     // 任务内容
   is_completed: number;// 1=完成, 0=未完成
   deadline?: number;   // 截止时间
+  reminder_id?: number;// 新增：系统提醒ID (用于取消提醒)
 }
 
 /**

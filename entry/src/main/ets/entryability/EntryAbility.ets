@@ -4,6 +4,7 @@ import { window } from '@kit.ArkUI';
 import { UserStore } from '../common/utils/UserStore';
 import { DBManager } from '../common/utils/DBManager';
 import BuildProfile from 'BuildProfile';
+import { notificationManager } from '@kit.NotificationKit';
 
 const DOMAIN = 0x0000;
 
@@ -41,6 +42,9 @@ export default class EntryAbility extends UIAbility {
     //   DebugDB.initialize(this.context);
     // }
 
+    this.requestNotificationPermission();
+
+
     windowStage.loadContent('pages/SplashPage', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
@@ -68,6 +72,22 @@ export default class EntryAbility extends UIAbility {
   onBackground(): void {
     // Ability has back to background
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
+  }
+
+  // ✨ 申请通知权限的辅助方法
+  async requestNotificationPermission() {
+    try {
+      const isEnabled = await notificationManager.isNotificationEnabled();
+      if (!isEnabled) {
+        console.info('[EntryAbility] Notification disabled, requesting permission...');
+        // 弹窗请求用户授权
+        await notificationManager.requestEnableNotification(this.context);
+      } else {
+        console.info('[EntryAbility] Notification already enabled.');
+      }
+    } catch (err) {
+      console.error(`[EntryAbility] Request notification failed: ${err.message}`);
+    }
   }
 
   // 🚀 处理卡片跳转参数的逻辑

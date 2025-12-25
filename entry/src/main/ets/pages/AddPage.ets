@@ -6,6 +6,7 @@ import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { WidgetHelper } from '../common/utils/WidgetHelper';
 import common from '@ohos.app.ability.common';
+import { ReminderHelper } from '../common/utils/ReminderHelpre';
 
 // ✨ 自定义时间选择器 (UI 优化版)
 @Component
@@ -179,13 +180,20 @@ struct AddPage {
           this.getUIContext().getPromptAction().showToast({ message: '任务内容不能为空' });
           return;
         }
+
+        // 🔔 1. 如果设置了截止时间，注册系统提醒
+        let reminderId: number | undefined = undefined;
+        if (this.hasDeadline) {
+          reminderId = await ReminderHelper.publishReminder(this.todoContent, this.todoDeadline.getTime());
+        }
+
         const todo: TodoModel = {
           id: util.generateRandomUUID(true),
           user_id: userId,
           content: this.todoContent,
           is_completed: 0,
           deadline: this.hasDeadline ? this.todoDeadline.getTime() : undefined,
-          // ✨ 使用用户选择的 todoTime
+          reminder_id: reminderId, // ✨ 保存提醒ID
           create_time: this.todoTime.getTime(),
           update_time: now,
           is_dirty: 1,

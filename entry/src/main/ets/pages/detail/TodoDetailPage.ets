@@ -2,6 +2,7 @@ import { router } from '@kit.ArkUI';
 import { DBManager } from '../../common/utils/DBManager';
 import { TodoModel } from '../../common/model/Schema';
 import { DateTimePicker } from '../../view/DateTimePicker';
+import { ReminderHelper } from '../../common/utils/ReminderHelpre';
 
 @Entry
 @Component
@@ -47,12 +48,31 @@ struct TodoDetailPage {
       return;
     }
 
+    let newReminderId: number | undefined = this.todo.reminder_id;
+
+    // 如果原来有提醒，且现在关掉了 或者 时间变了 -> 先取消旧的
+    if (this.todo.reminder_id) {
+      if (!this.hasDeadline || this.editDeadline.getTime() !== this.todo.deadline) {
+        await ReminderHelper.cancelReminder(this.todo.reminder_id);
+        newReminderId = undefined;
+      }
+    }
+
+    // 如果现在有截止时间，且 (原来没提醒 或 时间变了) -> 发个新的
+    if (this.hasDeadline) {
+      // 只有当时间变更了，或者原来没有ID时才重新发布，避免重复
+      if (!this.todo.reminder_id || this.editDeadline.getTime() !== this.todo.deadline) {
+        newReminderId = await ReminderHelper.publishReminder(this.editContent, this.editDeadline.getTime());
+      }
+    }
+
     const updated: TodoModel = {
       id: this.todo.id,
       user_id: this.todo.user_id,
       create_time: this.editCreateTime.getTime(), // 更新创建时间
       is_deleted: this.todo.is_deleted,
       is_completed: this.todo.is_completed, // 保持完成状态
+      reminder_id: newReminderId,
       content: this.editContent,
       deadline: this.hasDeadline ? this.editDeadline.getTime() : undefined,
       update_time: Date.now(),
@@ -77,6 +97,9 @@ struct TodoDetailPage {
       secondaryButton: {
         value: '确认删除', fontColor: '#D32F2F',
         action: async () => {
+          if (this.todo!.reminder_id) {
+            await ReminderHelper.cancelReminder(this.todo!.reminder_id);
+          }
           await DBManager.deleteLogical('local_todo', this.todo!.id);
           this.getUIContext().getPromptAction().showToast({ message: '已删除' });
           router.back();
@@ -90,6 +113,12 @@ struct TodoDetailPage {
     if (!this.todo) return;
     const newVal = this.todo.is_completed === 1 ? 0 : 1;
 
+    // ✅ 完成任务时，取消提醒
+    if (newVal === 1 && this.todo.reminder_id) {
+      await ReminderHelper.cancelReminder(this.todo.reminder_id);
+      // 注意：这里可以选择清空 reminder_id，或者保留以便如果用户反悔取消完成时重新激活（比较复杂，暂时先取消）
+    }
+
     // 🛠️ 严格模式修正：显式构造对象，避免使用 spread (...) 造成编译报错
     const updated: TodoModel = {
       id: this.todo.id,
@@ -98,7 +127,7 @@ struct TodoDetailPage {
       is_deleted: this.todo.is_deleted,
       content: this.todo.content,
       deadline: this.todo.deadline,
-      // 更新字段
+      reminder_id: this.todo.reminder_id,
       is_completed: newVal,
       update_time: Date.now(),
       is_dirty: 1
