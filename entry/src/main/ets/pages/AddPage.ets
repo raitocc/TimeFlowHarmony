@@ -4,27 +4,110 @@ import { DiaryModel, BillModel, TodoModel } from '../common/model/Schema';
 import { MOOD_LIST, WEATHER_LIST, BILL_TYPES } from '../common/constants/AppConstants';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { DateTimePicker } from '../view/DateTimePicker';
+import { WidgetHelper } from '../common/utils/WidgetHelper';
+import common from '@ohos.app.ability.common';
 
+// ✨ 自定义时间选择器 (UI 优化版)
+@Component
+struct DateTimePicker {
+  @Prop title: string = '';
+  @Link date: Date;
+
+  private formatFullTime(date: Date): string {
+    const y = date.getFullYear();
+    const m = (date.getMonth() + 1).toString().padStart(2, '0');
+    const d = date.getDate().toString().padStart(2, '0');
+    const h = date.getHours().toString().padStart(2, '0');
+    const min = date.getMinutes().toString().padStart(2, '0');
+    return `${y}-${m}-${d} ${h}:${min}`;
+  }
+
+  build() {
+    Row() {
+      Row({ space: 8 }) {
+        Text('🕒').fontSize(14)
+        Text(this.title).fontSize(14).fontColor('#6B7280')
+      }
+
+      Blank()
+
+      Row() {
+        Text(this.formatFullTime(this.date))
+          .fontSize(14)
+          .fontColor('#374151')
+          .fontWeight(FontWeight.Medium)
+          .margin({ right: 4 })
+        Text('›').fontSize(18).fontColor('#9CA3AF').margin({ bottom: 2 })
+      }
+      .backgroundColor('#F3F4F6')
+      .padding({ left: 12, right: 8, top: 6, bottom: 6 })
+      .borderRadius(8)
+      .onClick(() => {
+        DatePickerDialog.show({
+          start: new Date("2020-01-01"),
+          end: new Date("2030-12-31"),
+          selected: this.date,
+          onAccept: (value: DatePickerResult) => {
+            const year = value.year ?? new Date().getFullYear();
+            const month = value.month ?? new Date().getMonth();
+            const day = value.day ?? new Date().getDate();
+            const tempDate = new Date(this.date.getTime());
+            tempDate.setFullYear(year, month, day);
+
+            TimePickerDialog.show({
+              selected: tempDate,
+              useMilitaryTime: true,
+              onAccept: (timeValue: TimePickerResult) => {
+                const hour = timeValue.hour ?? 0;
+                const minute = timeValue.minute ?? 0;
+                const finalDate = new Date(tempDate.getTime());
+                finalDate.setHours(hour, minute);
+                this.date = finalDate;
+              }
+            })
+          }
+        })
+      })
+    }
+    .width('100%')
+    .height(48)
+    .alignItems(VerticalAlign.Center)
+  }
+}
 
 @Entry
 @Component
 struct AddPage {
   @State currentTab: number = 0;
   @State isLoading: boolean = false;
+
   @State diaryTime: Date = new Date();
   @State billTime: Date = new Date();
-  // ✨ 新增：Todo 的创建时间
+
+  // ✨ 新增：Todo 的创建时间 (恢复此功能)
   @State todoTime: Date = new Date();
+
   @State todoDeadline: Date = new Date();
   @State hasDeadline: boolean = false;
+
   @State diaryContent: string = '';
   @State diaryMood: string = 'happy';
   @State diaryWeather: string = 'sunny';
+
   @State billAmount: string = '';
   @State billType: string = '餐饮';
   @State billRemark: string = '';
+
   @State todoContent: string = '';
+
+  // 🔥 核心：接收路由参数，自动切换 Tab (保留 Widget 逻辑)
+  aboutToAppear() {
+    const params = router.getParams() as Record<string, number>;
+    // 如果有 initialTab 参数 (比如从卡片跳过来)，就切换到对应 Tab
+    if (params && params['initialTab'] !== undefined) {
+      this.currentTab = params['initialTab'];
+    }
+  }
 
   // === 保存逻辑 ===
   async handleSave() {
@@ -88,6 +171,10 @@ struct AddPage {
         };
         await DBManager.insertOrUpdate('local_todo', todo);
       }
+
+      // 🚀 核心：通知桌面卡片刷新数据！
+      WidgetHelper.refreshAllCards(this.getUIContext().getHostContext() as common.Context);
+
       this.getUIContext().getPromptAction().showToast({ message: '保存成功 ✨' });
       router.back();
     } catch (err) {
@@ -98,9 +185,8 @@ struct AddPage {
     }
   }
 
-  // === 1. 日记表单 (沉浸式) ===
-  @Builder
-  DiaryForm() {
+  // === 1. 日记表单 (恢复沉浸式样式) ===
+  @Builder DiaryForm() {
     Column({ space: 16 }) {
       // 顶部工具栏：时间、心情、天气
       Column({ space: 12 }) {
@@ -130,7 +216,6 @@ struct AddPage {
             .listDirection(Axis.Horizontal)
             .scrollBar(BarState.Off)
             .layoutWeight(1)
-            .padding({left:10})
           }
           .width('100%')
 
@@ -178,9 +263,8 @@ struct AddPage {
     .padding(20)
   }
 
-  // === 2. 账单表单 (数字优先) ===
-  @Builder
-  BillForm() {
+  // === 2. 账单表单 (恢复大字号样式) ===
+  @Builder BillForm() {
     Column({ space: 24 }) {
       DateTimePicker({ title: '入账时间', date: $billTime })
 
@@ -188,19 +272,16 @@ struct AddPage {
       Column() {
         Text('支出金额').fontSize(14).fontColor('#9CA3AF').margin({ bottom: 8 })
         Row() {
-          Text('¥').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
+          Text('¥').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
           TextInput({ placeholder: '0.00', text: this.billAmount })
-            .type(InputType.NUMBER_DECIMAL)
-            .fontSize(40)
+            .type(InputType.Number)
+            .fontSize(48)
             .fontWeight(FontWeight.Bold)
             .fontColor('#1F2937')
             .caretColor('#673AB7')
             .backgroundColor(Color.Transparent)
             .width('70%')
             .textAlign(TextAlign.Center)
-            .inputFilter('^\\d*\\.?\\d{0,2}$', (val) => {
-              // 这里可以弹窗提示 "最多两位小数"，也可以什么都不做（静默拦截）
-            })
             .onChange((val) => this.billAmount = val)
         }
         .justifyContent(FlexAlign.Center)
@@ -233,6 +314,7 @@ struct AddPage {
         .columnsTemplate('1fr 1fr 1fr 1fr')
         .rowsGap(12)
         .columnsGap(12)
+        // ✨ 优化：增加高度，足以容纳 3 行 (4x3=12个)，解决溢出滚动问题
         .height(160)
       }
 
@@ -251,20 +333,14 @@ struct AddPage {
     .shadow({ radius: 8, color: '#0A000000', offsetY: 2 })
   }
 
-  // === 3. 待办表单 (卡片式) ===
-  @Builder
-  TodoForm() {
+  // === 3. 待办表单 (恢复卡片式样式) ===
+  @Builder TodoForm() {
     Column({ space: 16 }) {
       // ✨ 新增：创建时间选择器
       Column() {
         DateTimePicker({ title: '创建时间', date: $todoTime })
       }
-      .padding({
-        left: 16,
-        right: 16,
-        top: 12,
-        bottom: 12
-      })
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
       .backgroundColor(Color.White)
       .borderRadius(16)
       .shadow({ radius: 8, color: '#0A000000', offsetY: 2 })
@@ -320,8 +396,7 @@ struct AddPage {
     .padding(20)
   }
 
-  @Builder
-  TabBar() {
+  @Builder TabBar() {
     Row() {
       this.TabItem('📝 日记', 0)
       this.TabItem('💰 账单', 1)
@@ -333,8 +408,7 @@ struct AddPage {
     .margin({ bottom: 10 })
   }
 
-  @Builder
-  TabItem(label: string, index: number) {
+  @Builder TabItem(label: string, index: number) {
     Column() {
       Text(label)
         .fontSize(15)
@@ -400,12 +474,7 @@ struct AddPage {
           .width(60)
       }
       .width('100%')
-      .padding({
-        left: 12,
-        right: 16,
-        top: 8,
-        bottom: 8
-      })
+      .padding({ left: 12, right: 16, top: 8, bottom: 8 })
       .backgroundColor(Color.White)
 
       this.TabBar()

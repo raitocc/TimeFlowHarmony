@@ -4,27 +4,57 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { relationalStore } from '@kit.ArkData'; // 引入 Rdb 模块
 import { HomeHeader, BottomControls } from '../view/HomeWidgets';
 import { SyncService } from '../common/utils/SyncService';
+import common from '@ohos.app.ability.common';
+import { router } from '@kit.ArkUI'; // ✅ 引入 router
 
 // 引入拆分出的组件和模型
 import { TimelineView } from '../view/TimelineView';
 import { DayGroup, FlowItemWithType } from '../common/model/Models';
+// ✅ 引入 WidgetHelper
+import { WidgetHelper } from '../common/utils/WidgetHelper';
 
 @Entry
 @Component
 struct Index {
   @StorageLink('token') currentToken: string = '';
-
   // 原始全量数据 (缓存)
   @State allData: FlowItemWithType[] = [];
   // UI 渲染用的分组数据 (传递给 TimelineView)
   @State groupedData: DayGroup[] = [];
-
   @State currentFilter: string = 'all';
   @State isLoading: boolean = true;
   @State listRefreshKey: number = 0;
 
   async onPageShow() {
+    // 1. 加载数据
     await this.loadData();
+
+    // 2. 🔥 核心：检查是否有来自卡片的跳转指令
+    // 每次显示页面时都检查一下，如果有指令就跳转
+    this.checkWidgetNavigation();
+  }
+
+  // 🚀 处理卡片跳转
+  checkWidgetNavigation() {
+    // 读取 EntryAbility 存入的指令
+    const targetPage = AppStorage.get<string>('widgetJumpTo');
+    const targetTab = AppStorage.get<number>('widgetJumpTab');
+
+    // 只有当目标是 AddPage 时才执行
+    if (targetPage === 'pages/AddPage') {
+      console.info(`[Index] Detecting widget jump request -> Tab ${targetTab}`);
+
+      // ⚠️ 关键：消费掉这个指令 (置空)，防止下次从详情页返回 Index 时又自动跳回去
+      AppStorage.setOrCreate('widgetJumpTo', '');
+
+      // 执行跳转，使用 pushUrl 保留 Index 在栈底
+      this.getUIContext().getRouter().pushUrl({
+        url: 'pages/AddPage',
+        params: {
+          initialTab: targetTab // 把 Tab 索引传给 AddPage
+        }
+      });
+    }
   }
 
   // === 数据逻辑核心 ===
@@ -43,23 +73,42 @@ struct Index {
       // 转换逻辑
       const list1 = diaries.map((d): FlowItemWithType => ({
         _type: RecordType.DIARY,
-        id: d.id, user_id: d.user_id, create_time: d.create_time, update_time: d.update_time,
-        is_dirty: d.is_dirty, is_deleted: d.is_deleted,
-        content: d.content, mood: d.mood, weather: d.weather, images: d.images
+        id: d.id,
+        user_id: d.user_id,
+        create_time: d.create_time,
+        update_time: d.update_time,
+        is_dirty: d.is_dirty,
+        is_deleted: d.is_deleted,
+        content: d.content,
+        mood: d.mood,
+        weather: d.weather,
+        images: d.images
       } as FlowItemWithType));
 
       const list2 = bills.map((b): FlowItemWithType => ({
         _type: RecordType.BILL,
-        id: b.id, user_id: b.user_id, create_time: b.create_time, update_time: b.update_time,
-        is_dirty: b.is_dirty, is_deleted: b.is_deleted,
-        amount: b.amount, type: b.type, remark: b.remark
+        id: b.id,
+        user_id: b.user_id,
+        create_time: b.create_time,
+        update_time: b.update_time,
+        is_dirty: b.is_dirty,
+        is_deleted: b.is_deleted,
+        amount: b.amount,
+        type: b.type,
+        remark: b.remark
       } as FlowItemWithType));
 
       const list3 = todos.map((t): FlowItemWithType => ({
         _type: RecordType.TODO,
-        id: t.id, user_id: t.user_id, create_time: t.create_time, update_time: t.update_time,
-        is_dirty: t.is_dirty, is_deleted: t.is_deleted,
-        content: t.content, is_completed: t.is_completed, deadline: t.deadline
+        id: t.id,
+        user_id: t.user_id,
+        create_time: t.create_time,
+        update_time: t.update_time,
+        is_dirty: t.is_dirty,
+        is_deleted: t.is_deleted,
+        content: t.content,
+        is_completed: t.is_completed,
+        deadline: t.deadline
       } as FlowItemWithType));
 
       const merged = [...list1, ...list2, ...list3].sort((a, b) => b.create_time - a.create_time);
@@ -77,7 +126,9 @@ struct Index {
 
   // 🔄 新增：处理 Todo 打勾逻辑
   async toggleTodo(item: FlowItemWithType) {
-    if (item._type !== RecordType.TODO) return;
+    if (item._type !== RecordType.TODO) {
+      return;
+    }
 
     // 1. 计算新状态
     const newStatus = item.is_completed === 1 ? 0 : 1;
@@ -96,6 +147,10 @@ struct Index {
       };
 
       await DBManager.update(valueBucket, predicates);
+
+      // 🚀 核心：通知桌面卡片刷新数据！
+      // 待办数变了，卡片必须更新
+      WidgetHelper.refreshAllCards(this.getUIContext().getHostContext() as common.Context);
 
       // 3. 更新内存数据 (Optimistic Update)
       // 直接修改内存中的对象，避免重新 loadData 带来的闪烁，提升体验
@@ -126,8 +181,12 @@ struct Index {
 
     list.forEach(item => {
       const d = new Date(item.create_time);
-      const key = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
-      if (!map.has(key)) map.set(key, []);
+      const key = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate()
+        .toString()
+        .padStart(2, '0')}`;
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
       map.get(key)?.push(item);
     });
 
@@ -139,8 +198,11 @@ struct Index {
       const left: FlowItemWithType[] = [];
       const right: FlowItemWithType[] = [];
       items.forEach((item, index) => {
-        if (index % 2 === 0) left.push(item);
-        else right.push(item);
+        if (index % 2 === 0) {
+          left.push(item);
+        } else {
+          right.push(item);
+        }
       });
 
       groups.push({
@@ -161,8 +223,12 @@ struct Index {
     const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
     const diff = today.getTime() - targetDay.getTime();
 
-    if (diff === 0) return '今天';
-    if (diff === 86400000) return '昨天';
+    if (diff === 0) {
+      return '今天';
+    }
+    if (diff === 86400000) {
+      return '昨天';
+    }
     return dateStr;
   }
 

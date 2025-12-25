@@ -22,6 +22,9 @@ export default class EntryAbility extends UIAbility {
     // 异步操作，但不需要 await 阻塞启动，在后台建表
     DBManager.init(this.context);
 
+    // 🔥 拦截冷启动参数
+    this.handleWidgetRoute(want);
+
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -51,6 +54,11 @@ export default class EntryAbility extends UIAbility {
     // Main window is destroyed, release UI related resources
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
   }
+  // 🔥 2. 热启动处理（APP已在后台时触发）
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    console.info('[EntryAbility] onNewWant triggered');
+    this.handleWidgetRoute(want);
+  }
 
   onForeground(): void {
     // Ability has brought to foreground
@@ -60,5 +68,34 @@ export default class EntryAbility extends UIAbility {
   onBackground(): void {
     // Ability has back to background
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
+  }
+
+  // 🚀 处理卡片跳转参数的逻辑
+  handleWidgetRoute(want: Want) {
+    console.info(`[EntryAbility] handleWidgetRoute: ${JSON.stringify(want.parameters)}`);
+
+    // ⚠️ 关键点：postCardAction 传过来的 params 是一个 JSON 字符串，放在 'params' 字段里
+    if (want.parameters && want.parameters['params']) {
+      try {
+        // 1. 取出 JSON 字符串
+        const paramsStr = want.parameters['params'] as string;
+        // 2. 解析成对象
+        const parsedParams = JSON.parse(paramsStr) as Record<string, Object>;
+
+        // 3. 获取你的业务参数
+        const jumpTo = parsedParams['jumpTo'] as string;
+        const jumpTab = parsedParams['jumpTab'] as number;
+
+        console.info(`[EntryAbility] Widget Parsing Success -> JumpTo: ${jumpTo}, Tab: ${jumpTab}`);
+
+        if (jumpTo || jumpTab !== undefined) {
+          // 存入 AppStorage
+          if (jumpTo) AppStorage.setOrCreate('widgetJumpTo', jumpTo);
+          if (jumpTab !== undefined) AppStorage.setOrCreate('widgetJumpTab', jumpTab);
+        }
+      } catch (e) {
+        console.error(`[EntryAbility] JSON Parse Error: ${e}`);
+      }
+    }
   }
 }
