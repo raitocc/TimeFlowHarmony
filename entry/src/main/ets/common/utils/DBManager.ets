@@ -155,6 +155,31 @@ export class DBManager {
     }
   }
 
+
+  // ==== 根据 ID 查询单条记录 (用于详情页刷新) ====
+  static async queryById<T>(tableName: string, id: string): Promise<T | null> {
+    if (!DBManager.store) return null;
+
+    let predicates = new relationalStore.RdbPredicates(tableName);
+    predicates.equalTo('id', id);
+    predicates.equalTo('is_deleted', 0); // 确保没被删
+
+    try {
+      let resultSet = await DBManager.store.query(predicates);
+      if (resultSet.rowCount > 0 && resultSet.goToFirstRow()) {
+        const item = DBManager.parseRow(resultSet) as T;
+        resultSet.close();
+        return item;
+      }
+      resultSet.close();
+      return null;
+    } catch (err) {
+      const error = err as BusinessError;
+      console.error(`[DBManager] QueryById failed: ${error.message}`);
+      return null;
+    }
+  }
+
   // ================= 内部工具 =================
 
   private static parseRow(resultSet: relationalStore.ResultSet): Record<string, relationalStore.ValueType> {
