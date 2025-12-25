@@ -177,7 +177,7 @@ export struct BillCard {
       .width('100%')
       .margin({ bottom: 8 })
 
-      Text(`¥${Math.abs(this.item.amount || 0).toFixed(1)}`)
+      Text(`¥${Math.abs(this.item.amount || 0).toFixed(2)}`)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor('#1F2937')

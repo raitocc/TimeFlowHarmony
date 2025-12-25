@@ -272,16 +272,19 @@ struct AddPage {
       Column() {
         Text('支出金额').fontSize(14).fontColor('#9CA3AF').margin({ bottom: 8 })
         Row() {
-          Text('¥').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
+          Text('¥').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#1F2937').margin({ top: 4 })
           TextInput({ placeholder: '0.00', text: this.billAmount })
-            .type(InputType.Number)
-            .fontSize(48)
+            .type(InputType.NUMBER_DECIMAL)
+            .fontSize(34)
             .fontWeight(FontWeight.Bold)
             .fontColor('#1F2937')
             .caretColor('#673AB7')
             .backgroundColor(Color.Transparent)
             .width('70%')
             .textAlign(TextAlign.Center)
+            .inputFilter('^\\d*\\.?\\d{0,2}$', (val) => {
+              // 这里可以弹窗提示 "最多两位小数"，也可以什么都不做（静默拦截）
+            })
             .onChange((val) => this.billAmount = val)
         }
         .justifyContent(FlexAlign.Center)
